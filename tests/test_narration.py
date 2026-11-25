@@ -78,3 +78,11 @@ def test_sample_voices_writes_one_file_per_voice(
     assert [p.name for p in paths] == ["v-a.wav", "v-b.wav"]
     assert len(read_ledger(tmp_path)) == 2
     assert json.loads((tmp_path / "costs.jsonl").read_text().splitlines()[0])["step"] == "narration"
+
+
+def test_sample_voices_can_read_given_text(tmp_path: Path, storyboard_raw: dict[str, Any]) -> None:
+    speech = FakeSpeech()
+
+    sample_voices(tmp_path, import_storyboard(storyboard_raw), ["v-a"], speech, text="長い文。")
+
+    assert speech.calls == [("長い文。", "v-a")]

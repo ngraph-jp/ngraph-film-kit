@@ -73,9 +73,12 @@ def narrate(workspace: Path, film: Film, speech: Speech) -> Film:
     return dataclasses.replace(film, cuts=tuple(cuts))
 
 
-def sample_voices(workspace: Path, film: Film, voices: list[str], speech: Speech) -> list[Path]:
-    """Reads the first spoken line in each voice, so the user can compare them."""
-    text = next((spoken_text(c.narration) for c in film.cuts if needs_voice(c)), "こんにちは。")
+def sample_voices(
+    workspace: Path, film: Film, voices: list[str], speech: Speech, text: str | None = None
+) -> list[Path]:
+    """Reads the given text (default: the first spoken line) in each voice, to compare them."""
+    if text is None:
+        text = next((spoken_text(c.narration) for c in film.cuts if needs_voice(c)), "こんにちは。")
     folder = workspace / "audio" / "samples"
     folder.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []

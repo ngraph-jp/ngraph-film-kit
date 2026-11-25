@@ -57,6 +57,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     st.add_argument("value")
     nar = sub.add_parser("narrate", help="voice new or changed narration lines (Cloud TTS)")
     nar.add_argument("--samples", nargs="+", metavar="VOICE", help="read one line in each voice")
+    nar.add_argument("--text", help="what the samples read (default: the first spoken line)")
     sub.add_parser("cost", help="show the running total of Google API costs")
     sty = sub.add_parser("style", help="set the film's shared look (put in front of every prompt)")
     sty.add_argument("--look", required=True, help="camera, light, palette, texture, realism")
@@ -84,7 +85,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "set":
         return _set(workspace, args.key, args.value)
     if args.command == "narrate":
-        return _narrate(workspace, args.samples)
+        return _narrate(workspace, args.samples, args.text)
     if args.command == "cost":
         return _cost(workspace)
     if args.command == "style":
@@ -181,14 +182,14 @@ def _set(workspace: Path, key: str, value: str) -> int:
     return 0
 
 
-def _narrate(workspace: Path, samples: list[str] | None) -> int:
+def _narrate(workspace: Path, samples: list[str] | None, text: str | None = None) -> int:
     film = load_film(workspace)
     if film is None:
         print(f"No {FILM_FILE} in {workspace}.")
         return 1
     speech = speech_engine()
     if samples:
-        for path in sample_voices(workspace, film, samples, speech):
+        for path in sample_voices(workspace, film, samples, speech, text=text):
             print(f"sample: {path}")
         return _cost(workspace)
     before = sum(c.voiced is not None for c in film.cuts)
