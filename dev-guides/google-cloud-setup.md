@@ -38,7 +38,8 @@ This sets up the one Google Cloud project and the one API key that the plugin us
    ```
 
    Never put the key in the repo or in the shared film folder.
-7. **Check that it works.** Both commands should print JSON, not an error:
+7. **Add prepaid credit for the Gemini API.** Image and video calls are paid from prepaid credit, not billed afterwards. Go to [ai.studio/projects](https://ai.studio/projects), open the project, then its billing, and add credit. About $50 covers this film's key frames and a few rounds of video drafts; the full film's estimate is $70–150. See [Gemini API billing](https://ai.google.dev/gemini-api/docs/billing#prepay).
+8. **Check that it works.** Both commands should print JSON, not an error:
 
    ```sh
    curl -s -H "x-goog-api-key: $GEMINI_API_KEY" \
@@ -53,6 +54,7 @@ This sets up the one Google Cloud project and the one API key that the plugin us
 
 - `PERMISSION_DENIED` or `API has not been used in project`: the API isn't enabled on the key's project (step 4), or the key's restrictions leave it out (step 5).
 - The Omni model is missing from the list: billing isn't linked (step 2), or the project is on the free tier.
+- `402 ... Your prepayment credits are depleted`: add prepaid credit (step 7). The listing check in step 8 still passes without credit, so this shows up only on the first real image or video call.
 
 ---
 
