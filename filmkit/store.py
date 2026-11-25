@@ -22,6 +22,8 @@ from filmkit.model import (
     Gate,
     Keyframe,
     Mode,
+    MusicCue,
+    MusicUse,
     Narration,
     Overlay,
     Part,
@@ -69,6 +71,21 @@ def film_to_dict(film: Film) -> dict[str, Any]:
         "style": None
         if film.style is None
         else {"look": film.style.look, "avoid": film.style.avoid},
+        "music": [
+            {
+                "path": m.path,
+                "use": m.use.value,
+                "source": m.source,
+                "at_sec": m.at_sec,
+                "from_sec": m.from_sec,
+                "file_sec": m.file_sec,
+                "length_sec": m.length_sec,
+                "volume": m.volume,
+                "fade_in": m.fade_in,
+                "fade_out": m.fade_out,
+            }
+            for m in film.music
+        ],
         "parts": [
             {"no": p.no, "name": p.name, "summary": p.summary, "question": p.question}
             for p in film.parts
@@ -89,6 +106,7 @@ def film_from_dict(d: dict[str, Any]) -> Film:
         settings=Settings(**d["settings"]),
         approvals=frozenset(Gate(g) for g in d["approvals"]),
         style=None if d["style"] is None else Style(d["style"]["look"], d["style"]["avoid"]),
+        music=tuple(_music_from_dict(m) for m in d.get("music", [])),
     )
 
 
@@ -217,4 +235,19 @@ def _clip_from_dict(d: dict[str, Any]) -> Clip:
             for t in d["takes"]
         ),
         chosen=None if d["chosen"] is None else TakeId(d["chosen"]),
+    )
+
+
+def _music_from_dict(m: dict[str, Any]) -> MusicCue:
+    return MusicCue(
+        path=m["path"],
+        use=MusicUse(m["use"]),
+        source=m["source"],
+        at_sec=m["at_sec"],
+        from_sec=m["from_sec"],
+        file_sec=m["file_sec"],
+        length_sec=m["length_sec"],
+        volume=m["volume"],
+        fade_in=m["fade_in"],
+        fade_out=m["fade_out"],
     )

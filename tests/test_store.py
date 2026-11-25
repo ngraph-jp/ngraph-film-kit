@@ -3,7 +3,17 @@ from pathlib import Path
 from typing import Any
 
 from filmkit.import_storyboard import import_storyboard
-from filmkit.model import AiClip, Gate, Keyframe, Narration, Style, Take, TakeId
+from filmkit.model import (
+    AiClip,
+    Gate,
+    Keyframe,
+    MusicCue,
+    MusicUse,
+    Narration,
+    Style,
+    Take,
+    TakeId,
+)
 from filmkit.store import load_film, save_film
 
 
@@ -39,6 +49,7 @@ def test_round_trip_keeps_everything(tmp_path: Path, storyboard_raw: dict[str, A
         cuts=(cut, *film.cuts[1:]),
         approvals=frozenset({Gate.ANIMATIC}),
         style=Style(look="quiet winter light", avoid="no text"),
+        music=(MusicCue("music/a.m4a", MusicUse.REFERENCE, "Suno", 0.0, 1.5, 100.0, 40.0),),
     )
 
     save_film(tmp_path, film)

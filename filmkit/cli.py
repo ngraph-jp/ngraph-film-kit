@@ -5,19 +5,23 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import shutil
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
-from filmkit.animatic import build_animatic
+from filmkit.animatic import ReferenceMusicInFinal, build_animatic
 from filmkit.checks import check_film
 from filmkit.costs import read_ledger, total_usd
 from filmkit.import_storyboard import import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
-from filmkit.model import AiClip, ClipId, Gate, Style
+from filmkit.model import AiClip, ClipId, Gate, MusicCue, MusicUse, Style
+from filmkit.music import cue_length
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
 from filmkit.status import next_step
 from filmkit.store import FILM_FILE, load_film, save_film
+from filmkit.timeline import film_length
 
 SETTABLE = {
     "voice": str,
@@ -38,6 +42,16 @@ def image_engine() -> ImageGen:
     from filmkit.google_api import generate_image
 
     return generate_image
+
+
+def audio_seconds(path: Path) -> float:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return round(float(out.stdout.strip()), 3)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -73,6 +87,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     kf.add_argument("--missing", action="store_true", help="every AI clip without a key frame")
     kf.add_argument("--estimate", action="store_true", help="show count and cost, make nothing")
     kf.add_argument("--workers", type=int, default=3, help="images made at the same time")
+    mus = sub.add_parser("music", help="add, list or clear music cues")
+    msub = mus.add_subparsers(dest="music_command", required=True)
+    madd = msub.add_parser("add", help="copy a track into the film folder and place it")
+    madd.add_argument("file", type=Path)
+    madd.add_argument(
+        "--use",
+        required=True,
+        choices=[u.value for u in MusicUse],
+        help="reference: internal review only; cleared: owned or licensed",
+    )
+    madd.add_argument("--source", required=True, help="where it came from, e.g. 'Suno, made by X'")
+    madd.add_argument("--at", type=float, default=0.0, help="film time it starts (seconds)")
+    madd.add_argument(
+        "--from",
+        dest="from_sec",
+        type=float,
+        default=0.0,
+        help="where in the file to start (seconds)",
+    )
+    madd.add_argument("--length", type=float, help="how long it plays (default: to the end)")
+    madd.add_argument("--volume", type=float, default=0.5)
+    msub.add_parser("list", help="show the music cues")
+    msub.add_parser("clear", help="remove all music cues")
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -96,6 +133,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _keyframe(
             workspace, args.clips, args.part, args.missing, args.estimate, args.workers
         )
+    if args.command == "music":
+        if args.music_command == "add":
+            return _music_add(workspace, args)
+        return _music_list(workspace) if args.music_command == "list" else _music_clear(workspace)
     if args.command == "approve":
         return _approve(workspace, Gate(args.gate))
     if args.command == "animatic":
@@ -146,7 +187,12 @@ def _animatic(workspace: Path, final: bool) -> int:
         print(f"No {FILM_FILE} in {workspace}.")
         return 1
     write_missing(workspace, hyperframes_files(film.title))
-    (workspace / "index.html").write_text(build_animatic(film, draft=not final), "utf-8")
+    try:
+        html = build_animatic(film, draft=not final)
+    except ReferenceMusicInFinal as e:
+        print(f"Not built: {e}.")
+        return 1
+    (workspace / "index.html").write_text(html, "utf-8")
     print(f"Wrote {workspace / 'index.html'} ({'final' if final else 'draft'}).")
     return 0
 
@@ -307,3 +353,55 @@ def _keyframe(
     print("Rebuilt the animatic (index.html).")
     _cost(workspace)
     return 1 if failed else 0
+
+
+def _music_add(workspace: Path, args: argparse.Namespace) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    source: Path = args.file
+    rel = f"music/{source.name}"
+    (workspace / "music").mkdir(parents=True, exist_ok=True)
+    if source.resolve() != (workspace / rel).resolve():
+        shutil.copyfile(source, workspace / rel)
+    cue = MusicCue(
+        path=rel,
+        use=MusicUse(args.use),
+        source=args.source,
+        at_sec=args.at,
+        from_sec=args.from_sec,
+        file_sec=audio_seconds(workspace / rel),
+        length_sec=args.length,
+        volume=args.volume,
+    )
+    save_film(workspace, dataclasses.replace(film, music=(*film.music, cue)))
+    print(f"Added {rel} at {cue.at_sec:g}s ({cue.use.value}).")
+    return _music_list(workspace)
+
+
+def _music_list(workspace: Path) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    total = film_length(film)
+    for i, c in enumerate(film.music, start=1):
+        length = cue_length(c, total)
+        print(
+            f"  {i}. {c.path}  {c.at_sec:g}s–{c.at_sec + length:g}s  "
+            f"(file from {c.from_sec:g}s)  {c.use.value}: {c.source}"
+        )
+    if not film.music:
+        print("  no music")
+    return 0
+
+
+def _music_clear(workspace: Path) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    save_film(workspace, dataclasses.replace(film, music=()))
+    print("Removed all music cues (files stay in music/).")
+    return 0

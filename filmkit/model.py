@@ -36,6 +36,33 @@ class Style:
     avoid: str
 
 
+class MusicUse(Enum):
+    """Whether a track may go in the delivered film."""
+
+    REFERENCE = "reference"  # for internal review only; final renders refuse it
+    CLEARED = "cleared"  # we own it or hold a licence for this use
+
+
+@dataclass(frozen=True)
+class MusicCue:
+    """One music track placed on the film's timeline.
+
+    at_sec: film time it starts. from_sec: where in the file it starts.
+    file_sec: the file's length. length_sec: how long it plays (None: to the end of file or film).
+    """
+
+    path: str
+    use: MusicUse
+    source: str
+    at_sec: float
+    from_sec: float
+    file_sec: float
+    length_sec: float | None = None
+    volume: float = 0.5
+    fade_in: float = 2.0
+    fade_out: float = 3.0
+
+
 @dataclass(frozen=True)
 class Overlay:
     text: str
@@ -148,6 +175,7 @@ class Film:
     settings: Settings = field(default_factory=Settings)
     approvals: frozenset[Gate] = frozenset()
     style: Style | None = None
+    music: tuple[MusicCue, ...] = ()
 
     def ai_clips(self) -> tuple[AiClip, ...]:
         return tuple(k for c in self.cuts for k in c.clips if isinstance(k, AiClip))

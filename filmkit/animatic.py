@@ -6,14 +6,21 @@ timeline is built once and only the slot contents change. Figures, numbers and t
 
 from __future__ import annotations
 
+import json
 from html import escape
 
-from filmkit.model import AiClip, BarChart, Cut, FigureClip, Film, Overlay
+from filmkit.model import AiClip, BarChart, Cut, FigureClip, Film, MusicUse, Overlay
+from filmkit.music import VOICE_OFFSET_SEC, cue_length, duck_points, voice_intervals
 from filmkit.narration import spoken_text
 from filmkit.timeline import Slot, clip_slots, cut_length, cut_starts, film_length
 
 GSAP_URL = "https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"
-VOICE_OFFSET_SEC = 0.3
+
+
+class ReferenceMusicInFinal(ValueError):
+    pass
+
+
 MODE_LABEL = {"still": "静", "motion": "動", "figure": "図"}
 
 CSS = """
@@ -70,7 +77,14 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 
 
 def build_animatic(film: Film, draft: bool) -> str:
-    """Draft adds clip labels and narration subtitles for review; final leaves them out."""
+    """Draft adds clip labels and narration subtitles for review; final leaves them out.
+
+    A final build refuses music marked for reference only.
+    """
+    if not draft and any(c.use is MusicUse.REFERENCE for c in film.music):
+        raise ReferenceMusicInFinal(
+            "music marked 'reference' can't go in the final film; replace it or mark it cleared"
+        )
     elements: list[str] = []
     tweens: list[str] = []
     parts = {p.no: p for p in film.parts}
@@ -118,6 +132,7 @@ def build_animatic(film: Film, draft: bool) -> str:
                 f'data-track-index="5"></audio>'
             )
 
+    elements += _music(film)
     body = "\n      ".join(elements)
     script = "\n      ".join(tweens)
     return f"""<!doctype html>
@@ -143,6 +158,35 @@ def build_animatic(film: Film, draft: bool) -> str:
   </body>
 </html>
 """
+
+
+def _music(film: Film) -> list[str]:
+    total = film_length(film)
+    voices = voice_intervals(film)
+    tags: list[str] = []
+    for i, cue in enumerate(film.music, start=1):
+        length = cue_length(cue, total)
+        if length <= 0:
+            continue
+        lane = {
+            "version": 1,
+            "lanes": [
+                {
+                    "target": "volume",
+                    "points": [
+                        {"t": t, "v": v} for t, v in duck_points(voices, cue.at_sec, length)
+                    ],
+                }
+            ],
+        }
+        tags.append(
+            f'<audio id="music-{i}" src="{escape(cue.path)}" data-start="{_n(cue.at_sec)}" '
+            f'data-duration="{_n(length)}" data-media-start="{_n(cue.from_sec)}" '
+            f'data-volume="{_n(cue.volume)}" data-fade-in="{_n(cue.fade_in)}" '
+            f'data-fade-out="{_n(cue.fade_out)}" data-track-index="{5 + i}" '
+            f"data-automation='{json.dumps(lane, separators=(',', ':'))}'></audio>"
+        )
+    return tags
 
 
 def _slot(slot: Slot, cut: Cut) -> str:
