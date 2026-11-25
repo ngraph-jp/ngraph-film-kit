@@ -1,0 +1,39 @@
+---
+name: film
+description: Start or resume making a short narrated film with AI (storyboard, HTML animatic, narration, key frames, AI video clips, final edit). Use when the user wants to make a film or video with this kit, asks where their film is up to, or wants to continue one.
+---
+
+# Make a film, one approved step at a time
+
+You guide someone who may have no video-production background. Work one step at a time, show the result, and stop for their approval before the next step. Never generate all clips at once.
+
+## Run filmkit
+
+All work goes through one command:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" <command>
+```
+
+The film folder holds `film.json` (the whole project) and is also the Hyperframes project. Ask the user for the folder the first time and remember it for the session. Never put API keys in it.
+
+Requirements: `uv`, Python 3.12+, Node 22+ and FFmpeg. If one is missing, say which and how to install it (`brew install uv node ffmpeg` on macOS).
+
+## Resume
+
+1. Run `status`. It names the next step.
+2. Open that step's skill and follow it:
+   - storyboard: `film-storyboard`
+   - animatic: `film-animatic`
+   - narration: `film-narration`
+   - style: `film-style`
+   - keyframes: `film-keyframes`
+   - clips: `film-clips`
+   - finish: `film-finish`
+
+## Rules for every film
+
+- Maps, charts, numbers and text are built in HTML, never with AI video, because AI video garbles them.
+- Real places stay generic or use licensed footage. Only the user's own key frames or licensed images go to the models.
+- Every take of a clip is kept with how it was made. One take is marked as used.
+- Every Google API call is logged with its cost. Before any step that spends money, show the estimate and ask.

@@ -3,16 +3,35 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 from collections.abc import Sequence
 from pathlib import Path
 
 from filmkit.animatic import build_animatic
 from filmkit.checks import check_film
+from filmkit.costs import read_ledger, total_usd
 from filmkit.import_storyboard import import_storyboard, merge_reimport
+from filmkit.model import Gate
+from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
 from filmkit.status import next_step
 from filmkit.store import FILM_FILE, load_film, save_film
+
+SETTABLE = {
+    "voice": str,
+    "video_model": str,
+    "image_model": str,
+    "resolution": str,
+    "style_guide": str,
+    "pause_sec": float,
+}
+
+
+def speech_engine() -> Speech:
+    from filmkit.google_api import synthesize
+
+    return synthesize
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -25,6 +44,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub.add_parser("check", help="check pacing and number rules")
     ani = sub.add_parser("animatic", help="write index.html (the Hyperframes composition)")
     ani.add_argument("--final", action="store_true", help="leave out review labels and subtitles")
+    appr = sub.add_parser("approve", help="record an approval gate")
+    appr.add_argument("gate", choices=[g.value for g in Gate])
+    st = sub.add_parser("set", help="change a setting in film.json")
+    st.add_argument("key", help=", ".join(SETTABLE))
+    st.add_argument("value")
+    nar = sub.add_parser("narrate", help="voice new or changed narration lines (Cloud TTS)")
+    nar.add_argument("--samples", nargs="+", metavar="VOICE", help="read one line in each voice")
+    sub.add_parser("cost", help="show the running total of Google API costs")
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -34,6 +61,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _import(workspace, args.source)
     if args.command == "check":
         return _check(workspace)
+    if args.command == "set":
+        return _set(workspace, args.key, args.value)
+    if args.command == "narrate":
+        return _narrate(workspace, args.samples)
+    if args.command == "cost":
+        return _cost(workspace)
+    if args.command == "approve":
+        return _approve(workspace, Gate(args.gate))
     if args.command == "animatic":
         return _animatic(workspace, final=args.final)
     return 2
@@ -84,4 +119,65 @@ def _animatic(workspace: Path, final: bool) -> int:
     write_missing(workspace, hyperframes_files(film.title))
     (workspace / "index.html").write_text(build_animatic(film, draft=not final), "utf-8")
     print(f"Wrote {workspace / 'index.html'} ({'final' if final else 'draft'}).")
+    return 0
+
+
+def _approve(workspace: Path, gate: Gate) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    issues = check_film(film)
+    if issues:
+        print(f"Not approved: check NG {len(issues)}. Run `check` and fix these first.")
+        return 1
+    save_film(workspace, dataclasses.replace(film, approvals=film.approvals | {gate}))
+    print(f"Approved: {gate.value}")
+    return _status(workspace)
+
+
+def _set(workspace: Path, key: str, value: str) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    if key not in SETTABLE:
+        print(f"Unknown setting {key!r}. Settable: {', '.join(SETTABLE)}")
+        return 1
+    settings = dataclasses.replace(film.settings, **{key: SETTABLE[key](value)})
+    save_film(workspace, dataclasses.replace(film, settings=settings))
+    print(f"{key} = {value}")
+    return 0
+
+
+def _narrate(workspace: Path, samples: list[str] | None) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    speech = speech_engine()
+    if samples:
+        for path in sample_voices(workspace, film, samples, speech):
+            print(f"sample: {path}")
+        return _cost(workspace)
+    before = sum(c.voiced is not None for c in film.cuts)
+    try:
+        film = narrate(workspace, film, speech)
+    except NoVoiceChosen as e:
+        print(f"Can't narrate: {e}")
+        return 1
+    save_film(workspace, film)
+    voiced = sum(c.voiced is not None for c in film.cuts)
+    print(f"voiced {voiced} cuts ({voiced - before} new). Rebuild the animatic to hear them.")
+    return _cost(workspace)
+
+
+def _cost(workspace: Path) -> int:
+    entries = read_ledger(workspace)
+    by_step: dict[str, float] = {}
+    for e in entries:
+        by_step[e.step] = by_step.get(e.step, 0.0) + e.usd
+    for step, usd in by_step.items():
+        print(f"  {step}: ${usd:.2f}")
+    print(f"Total: ${total_usd(entries):.2f} over {len(entries)} calls")
     return 0
