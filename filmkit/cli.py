@@ -7,6 +7,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+from filmkit.checks import check_film
 from filmkit.import_storyboard import import_storyboard, merge_reimport
 from filmkit.status import next_step
 from filmkit.store import FILM_FILE, load_film, save_film
@@ -19,6 +20,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub.add_parser("status", help="show where the film is and the next step")
     imp = sub.add_parser("import", help="create or update film.json from storyboard JSON")
     imp.add_argument("source", type=Path)
+    sub.add_parser("check", help="check pacing and number rules")
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -26,6 +28,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _status(workspace)
     if args.command == "import":
         return _import(workspace, args.source)
+    if args.command == "check":
+        return _check(workspace)
     return 2
 
 
@@ -52,3 +56,15 @@ def _status(workspace: Path) -> int:
         print(f"Film: {film.title} — {len(film.cuts)} cuts, {len(film.ai_clips())} AI clips")
     print(f"Next step: {next_step(film).value}")
     return 0
+
+
+def _check(workspace: Path) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    issues = check_film(film)
+    for issue in issues:
+        print(f"  {issue.subject}  {issue.rule.value}: {issue.message}")
+    print(f"check NG {len(issues)}")
+    return 1 if issues else 0
