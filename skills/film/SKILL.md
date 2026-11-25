@@ -24,12 +24,14 @@ Requirements: `uv`, Python 3.12+, Node 22+ and FFmpeg. If one is missing, say wh
 1. Run `status`. It names the next step.
 2. Open that step's skill and follow it:
    - storyboard: `film-storyboard`
-   - animatic: `film-animatic`
-   - narration: `film-narration`
    - style: `film-style`
    - keyframes: `film-keyframes`
+   - animatic: `film-animatic`
+   - narration: `film-narration`
    - clips: `film-clips`
    - finish: `film-finish`
+
+The order puts cheap steps first: the key frames (one still per AI shot, a few cents each) go into the first animatic, so the director judges structure and look together before any video money is spent.
 
 ## Rules for every film
 
@@ -37,3 +39,4 @@ Requirements: `uv`, Python 3.12+, Node 22+ and FFmpeg. If one is missing, say wh
 - Real places stay generic or use licensed footage. Only the user's own key frames or licensed images go to the models.
 - Every take of a clip is kept with how it was made. One take is marked as used.
 - Every Google API call is logged with its cost. Before any step that spends money, show the estimate and ask.
+- Hyperframes: never send its optional usage report (the `npx hyperframes events` beacon its skill offers). Skip it without asking.

@@ -24,7 +24,7 @@ def test_import_maps_clip_kinds(storyboard_raw: dict[str, Any]) -> None:
     first, figure = film.cuts[0].clips[0], film.cuts[2].clips[0]
     assert isinstance(first, AiClip)
     assert first.planned_sec == 6
-    assert first.prompt is None
+    assert first.image_prompt is None and first.motion_prompt is None
     assert isinstance(figure, FigureClip)
 
 
@@ -61,7 +61,7 @@ def test_reimport_keeps_work_and_reports_changes(storyboard_raw: dict[str, Any])
     clip = old.cuts[0].clips[0]
     assert isinstance(clip, AiClip)
     worked = dataclasses.replace(
-        clip, prompt="a prompt", keyframe=Keyframe(path="k.png", approved=True)
+        clip, image_prompt="a prompt", motion_prompt="moves", keyframe=Keyframe("k.png")
     )
     old = dataclasses.replace(
         old,
@@ -76,7 +76,8 @@ def test_reimport_keeps_work_and_reports_changes(storyboard_raw: dict[str, Any])
 
     kept = merged.cuts[0].clips[0]
     assert isinstance(kept, AiClip)
-    assert kept.prompt == "a prompt"
-    assert kept.keyframe == Keyframe(path="k.png", approved=True)
+    assert kept.image_prompt == "a prompt"
+    assert kept.motion_prompt == "moves"
+    assert kept.keyframe == Keyframe("k.png")
     assert report.added == (ClipId("2-1-2"),)
     assert report.removed == (ClipId("1-2-2"),)

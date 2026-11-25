@@ -12,7 +12,7 @@ from filmkit.animatic import build_animatic
 from filmkit.checks import check_film
 from filmkit.costs import read_ledger, total_usd
 from filmkit.import_storyboard import import_storyboard, merge_reimport
-from filmkit.model import Gate
+from filmkit.model import AiClip, ClipId, Gate, Style
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
 from filmkit.status import next_step
@@ -23,7 +23,6 @@ SETTABLE = {
     "video_model": str,
     "image_model": str,
     "resolution": str,
-    "style_guide": str,
     "pause_sec": float,
 }
 
@@ -52,6 +51,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     nar = sub.add_parser("narrate", help="voice new or changed narration lines (Cloud TTS)")
     nar.add_argument("--samples", nargs="+", metavar="VOICE", help="read one line in each voice")
     sub.add_parser("cost", help="show the running total of Google API costs")
+    sty = sub.add_parser("style", help="set the film's shared look (put in front of every prompt)")
+    sty.add_argument("--look", required=True, help="camera, light, palette, texture, realism")
+    sty.add_argument("--avoid", required=True, help="what must never appear, e.g. no text")
+    pr = sub.add_parser("prompt", help="set a clip's image and/or motion prompt")
+    pr.add_argument("clip", nargs="?", help="clip id, e.g. 1-4-1")
+    pr.add_argument("--image", help="what the key frame shows")
+    pr.add_argument("--motion", help="how the shot moves")
+    pr.add_argument("--file", type=Path, help='JSON: {"<clip id>": {"image": ..., "motion": ...}}')
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -67,6 +74,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _narrate(workspace, args.samples)
     if args.command == "cost":
         return _cost(workspace)
+    if args.command == "style":
+        return _style(workspace, Style(look=args.look.strip(), avoid=args.avoid.strip()))
+    if args.command == "prompt":
+        return _prompt(workspace, args.clip, args.image, args.motion, args.file)
     if args.command == "approve":
         return _approve(workspace, Gate(args.gate))
     if args.command == "animatic":
@@ -131,6 +142,9 @@ def _approve(workspace: Path, gate: Gate) -> int:
     if issues:
         print(f"Not approved: check NG {len(issues)}. Run `check` and fix these first.")
         return 1
+    if gate is Gate.STYLE and film.style is None:
+        print("Not approved: no style yet. Set one with `style --look ... --avoid ...`.")
+        return 1
     save_film(workspace, dataclasses.replace(film, approvals=film.approvals | {gate}))
     print(f"Approved: {gate.value}")
     return _status(workspace)
@@ -180,4 +194,59 @@ def _cost(workspace: Path) -> int:
     for step, usd in by_step.items():
         print(f"  {step}: ${usd:.2f}")
     print(f"Total: ${total_usd(entries):.2f} over {len(entries)} calls")
+    return 0
+
+
+def _style(workspace: Path, style: Style) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    approvals = film.approvals - {Gate.STYLE} if film.style != style else film.approvals
+    save_film(workspace, dataclasses.replace(film, style=style, approvals=approvals))
+    print(f"look: {style.look}\navoid: {style.avoid}")
+    return 0
+
+
+def _prompt(
+    workspace: Path, clip_id: str | None, image: str | None, motion: str | None, file: Path | None
+) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    if file is not None:
+        updates: dict[str, dict[str, str]] = json.loads(file.read_text("utf-8"))
+    elif clip_id is not None:
+        updates = {clip_id: {k: v for k, v in (("image", image), ("motion", motion)) if v}}
+    else:
+        print("Give a clip id or --file.")
+        return 1
+    ai = {k.id: k for k in film.ai_clips()}
+    unknown = [i for i in updates if ClipId(i) not in ai]
+    if unknown:
+        print(f"Not an AI clip: {', '.join(unknown)}")
+        return 1
+
+    def apply(clip: AiClip) -> AiClip:
+        u = updates.get(clip.id)
+        if u is None:
+            return clip
+        return dataclasses.replace(
+            clip,
+            image_prompt=u.get("image", clip.image_prompt),
+            motion_prompt=u.get("motion", clip.motion_prompt),
+        )
+
+    cuts = tuple(
+        dataclasses.replace(
+            c, clips=tuple(apply(k) if isinstance(k, AiClip) else k for k in c.clips)
+        )
+        for c in film.cuts
+    )
+    updated = dataclasses.replace(film, cuts=cuts)
+    save_film(workspace, updated)
+    missing = sum(k.image_prompt is None for k in updated.ai_clips())
+    print(f"Updated {len(updates)} clips.")
+    print(f"{missing} AI clips still without an image prompt.")
     return 0

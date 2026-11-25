@@ -19,9 +19,21 @@ class Mode(Enum):
 
 
 class Gate(Enum):
+    STYLE = "style"
     ANIMATIC = "animatic"
     NARRATION = "narration"
-    STYLE = "style"
+
+
+@dataclass(frozen=True)
+class Style:
+    """The film's shared look, put in front of every image and video prompt.
+
+    look: camera, light, palette, texture and realism, as one sentence.
+    avoid: what must never appear (text, logos, real faces...), put at the end.
+    """
+
+    look: str
+    avoid: str
 
 
 @dataclass(frozen=True)
@@ -50,7 +62,6 @@ Figure = Overlay | BarChart
 @dataclass(frozen=True)
 class Keyframe:
     path: str
-    approved: bool
 
 
 @dataclass(frozen=True)
@@ -71,7 +82,8 @@ class AiClip:
     planned_sec: int
     visual_ja: str
     visual_en: str
-    prompt: str | None = None
+    image_prompt: str | None = None
+    motion_prompt: str | None = None
     keyframe: Keyframe | None = None
     takes: tuple[Take, ...] = ()
     chosen: TakeId | None = None
@@ -125,7 +137,6 @@ class Settings:
     image_model: str = "gemini-nano-banana-2.1"
     voice: str | None = None
     resolution: str = "1080p"
-    style_guide: str = "style.md"
     pause_sec: float = 0.6
 
 
@@ -136,6 +147,7 @@ class Film:
     cuts: tuple[Cut, ...]
     settings: Settings = field(default_factory=Settings)
     approvals: frozenset[Gate] = frozenset()
+    style: Style | None = None
 
     def ai_clips(self) -> tuple[AiClip, ...]:
         return tuple(k for c in self.cuts for k in c.clips if isinstance(k, AiClip))

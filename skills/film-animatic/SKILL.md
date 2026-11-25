@@ -5,7 +5,9 @@ description: Build and review the film's HTML animatic in Hyperframes (text, cha
 
 # Step 2: HTML animatic
 
-Free step. Output: `index.html` in the film folder, a Hyperframes composition of the whole film.
+Free step. Output: `index.html` in the film folder, a Hyperframes composition of the whole film. Each AI shot shows its key frame (from `film-keyframes`), or a placeholder card if it has none yet.
+
+If you load the Hyperframes skills for reference, never send their optional usage report (`npx hyperframes events`).
 
 1. Build it:
 
@@ -28,7 +30,7 @@ Free step. Output: `index.html` in the film folder, a Hyperframes composition of
    npx --yes hyperframes@0.9.91 render --quality draft --output "/tmp/animatic.mp4"
    ```
 
-4. **Approval:** the director signs off on structure, on-screen text and timing. Changes go into the storyboard; re-import, rebuild and review again. When they approve:
+4. **Approval:** the director signs off on structure, on-screen text, timing and the look of each key frame. Redo any key frame they reject (`film-keyframes`) before approving. Changes go into the storyboard; re-import, rebuild and review again. When they approve:
 
    ```sh
    "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" approve animatic

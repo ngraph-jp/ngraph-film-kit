@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from filmkit.import_storyboard import import_storyboard
-from filmkit.model import AiClip, Gate, Keyframe, Narration, Take, TakeId
+from filmkit.model import AiClip, Gate, Keyframe, Narration, Style, Take, TakeId
 from filmkit.store import load_film, save_film
 
 
@@ -22,7 +22,12 @@ def test_round_trip_keeps_everything(tmp_path: Path, storyboard_raw: dict[str, A
         created_at="2026-11-25T10:00:00+09:00",
     )
     clip = dataclasses.replace(
-        clip, keyframe=Keyframe("k.png", approved=False), takes=(take,), chosen=take.id
+        clip,
+        image_prompt="img",
+        motion_prompt="mov",
+        keyframe=Keyframe("k.png"),
+        takes=(take,),
+        chosen=take.id,
     )
     cut = dataclasses.replace(
         film.cuts[0],
@@ -30,7 +35,10 @@ def test_round_trip_keeps_everything(tmp_path: Path, storyboard_raw: dict[str, A
         voiced=Narration(text_hash="abc", audio="audio/1-1.wav", audio_sec=2.5),
     )
     film = dataclasses.replace(
-        film, cuts=(cut, *film.cuts[1:]), approvals=frozenset({Gate.ANIMATIC})
+        film,
+        cuts=(cut, *film.cuts[1:]),
+        approvals=frozenset({Gate.ANIMATIC}),
+        style=Style(look="quiet winter light", avoid="no text"),
     )
 
     save_film(tmp_path, film)

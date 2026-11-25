@@ -55,7 +55,7 @@ def test_slot_shows_placeholder_then_keyframe_then_take(storyboard_raw: dict[str
 
     clip = film.cuts[0].clips[0]
     assert isinstance(clip, AiClip)
-    with_kf = dataclasses.replace(clip, keyframe=Keyframe("clips/1-1-1/keyframe-001.png", False))
+    with_kf = dataclasses.replace(clip, keyframe=Keyframe("clips/1-1-1/keyframe-001.png"))
     film_kf = dataclasses.replace(
         film, cuts=(dataclasses.replace(film.cuts[0], clips=(with_kf,)), *film.cuts[1:])
     )

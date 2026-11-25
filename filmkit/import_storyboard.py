@@ -62,7 +62,8 @@ def merge_reimport(old: Film, new: Film) -> tuple[Film, ReimportReport]:
         if isinstance(clip, AiClip) and isinstance(prev, AiClip):
             return dataclasses.replace(
                 clip,
-                prompt=prev.prompt,
+                image_prompt=prev.image_prompt,
+                motion_prompt=prev.motion_prompt,
                 keyframe=prev.keyframe,
                 takes=prev.takes,
                 chosen=prev.chosen,
@@ -105,7 +106,7 @@ def _clip(raw: Mapping[str, Any]) -> Clip:
     kind = raw.get("kind", "")
     args = (ClipId(raw["id"]), int(raw["sec"]), raw.get("visual_ja", ""), raw.get("visual_en", ""))
     if kind in AI_KINDS:
-        return AiClip(*args, prompt=raw.get("prompt") or None)
+        return AiClip(*args, image_prompt=raw.get("prompt") or None)
     if kind in FIGURE_KINDS:
         return FigureClip(*args)
     raise StoryboardError(f"clip {raw['id']}: unknown kind {kind!r}")

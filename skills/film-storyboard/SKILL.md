@@ -32,4 +32,4 @@ Run `check` and fix every issue with the user before moving on:
 - A number on screen comes with a national value or rank beside it, and a cut shows at most one number.
 - Clip lengths add up to the cut length.
 
-Then go to `film-animatic`.
+Then go to `film-style`.

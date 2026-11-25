@@ -25,7 +25,7 @@ def test_import_creates_film_json(
     film = load_film(ws)
     assert film is not None
     assert len(film.cuts) == 3
-    assert "next step: animatic" in capsys.readouterr().out.lower()
+    assert "next step: style" in capsys.readouterr().out.lower()
 
 
 def test_reimport_reports_added_and_removed(

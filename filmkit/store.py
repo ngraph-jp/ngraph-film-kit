@@ -27,6 +27,7 @@ from filmkit.model import (
     Part,
     PartNo,
     Settings,
+    Style,
     Take,
     TakeId,
 )
@@ -62,10 +63,12 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "image_model": s.image_model,
             "voice": s.voice,
             "resolution": s.resolution,
-            "style_guide": s.style_guide,
             "pause_sec": s.pause_sec,
         },
         "approvals": sorted(g.value for g in film.approvals),
+        "style": None
+        if film.style is None
+        else {"look": film.style.look, "avoid": film.style.avoid},
         "parts": [
             {"no": p.no, "name": p.name, "summary": p.summary, "question": p.question}
             for p in film.parts
@@ -85,6 +88,7 @@ def film_from_dict(d: dict[str, Any]) -> Film:
         cuts=tuple(_cut_from_dict(c) for c in d["cuts"]),
         settings=Settings(**d["settings"]),
         approvals=frozenset(Gate(g) for g in d["approvals"]),
+        style=None if d["style"] is None else Style(d["style"]["look"], d["style"]["avoid"]),
     )
 
 
@@ -169,10 +173,9 @@ def _clip_to_dict(k: Clip) -> dict[str, Any]:
     return {
         "kind": "ai",
         **base,
-        "prompt": k.prompt,
-        "keyframe": None
-        if k.keyframe is None
-        else {"path": k.keyframe.path, "approved": k.keyframe.approved},
+        "image_prompt": k.image_prompt,
+        "motion_prompt": k.motion_prompt,
+        "keyframe": None if k.keyframe is None else {"path": k.keyframe.path},
         "takes": [
             {
                 "id": t.id,
@@ -197,8 +200,9 @@ def _clip_from_dict(d: dict[str, Any]) -> Clip:
     kf = d["keyframe"]
     return AiClip(
         *args,
-        prompt=d["prompt"],
-        keyframe=None if kf is None else Keyframe(kf["path"], kf["approved"]),
+        image_prompt=d["image_prompt"],
+        motion_prompt=d["motion_prompt"],
+        keyframe=None if kf is None else Keyframe(kf["path"]),
         takes=tuple(
             Take(
                 TakeId(t["id"]),

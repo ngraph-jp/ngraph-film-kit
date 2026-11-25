@@ -17,11 +17,13 @@ def test_approve_records_gate_and_moves_on(
     main(["--workspace", str(tmp_path), "import", str(src)])
     capsys.readouterr()
 
-    assert main(["--workspace", str(tmp_path), "approve", "animatic"]) == 0
+    main(["--workspace", str(tmp_path), "style", "--look", "quiet light", "--avoid", "no text"])
+
+    assert main(["--workspace", str(tmp_path), "approve", "style"]) == 0
 
     film = load_film(tmp_path)
-    assert film is not None and Gate.ANIMATIC in film.approvals
-    assert "next step: narration" in capsys.readouterr().out.lower()
+    assert film is not None and Gate.STYLE in film.approvals
+    assert "next step: keyframes" in capsys.readouterr().out.lower()
 
 
 def test_approve_refuses_while_checks_fail(
