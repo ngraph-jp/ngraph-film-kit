@@ -1,0 +1,54 @@
+"""Command line: `python -m filmkit --workspace <folder> <command>`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+from filmkit.import_storyboard import import_storyboard, merge_reimport
+from filmkit.status import next_step
+from filmkit.store import FILM_FILE, load_film, save_film
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="filmkit")
+    parser.add_argument("--workspace", type=Path, default=Path.cwd())
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status", help="show where the film is and the next step")
+    imp = sub.add_parser("import", help="create or update film.json from storyboard JSON")
+    imp.add_argument("source", type=Path)
+    args = parser.parse_args(argv)
+
+    workspace: Path = args.workspace
+    if args.command == "status":
+        return _status(workspace)
+    if args.command == "import":
+        return _import(workspace, args.source)
+    return 2
+
+
+def _import(workspace: Path, source: Path) -> int:
+    new = import_storyboard(json.loads(source.read_text("utf-8")))
+    old = load_film(workspace)
+    if old is None:
+        film = new
+        print(f"Imported {len(new.cuts)} cuts, {len(new.ai_clips())} AI clips.")
+    else:
+        film, report = merge_reimport(old, new)
+        print("Re-imported; kept prompts, key frames, takes and narration.")
+        print(f"added: {', '.join(report.added) or '-'}")
+        print(f"removed: {', '.join(report.removed) or '-'}")
+    save_film(workspace, film)
+    return _status(workspace)
+
+
+def _status(workspace: Path) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+    else:
+        print(f"Film: {film.title} — {len(film.cuts)} cuts, {len(film.ai_clips())} AI clips")
+    print(f"Next step: {next_step(film).value}")
+    return 0

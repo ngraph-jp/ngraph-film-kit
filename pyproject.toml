@@ -1,0 +1,46 @@
+[project]
+name = "filmkit"
+version = "0.1.0"
+description = "Agent plugin scripts that walk a user through making a short narrated film with AI."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "google-cloud-texttospeech>=2.38.0",
+    "google-genai>=3.6.1",
+]
+
+[project.scripts]
+filmkit = "filmkit.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["filmkit"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # Japanese full-width punctuation is intended
+
+[tool.pyright]
+include = ["filmkit", "tests"]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: calls real Google APIs (costs money); run with -m live"]
+addopts = "-m 'not live'"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]

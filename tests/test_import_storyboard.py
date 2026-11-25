@@ -1,0 +1,82 @@
+import dataclasses
+from typing import Any
+
+import pytest
+
+from filmkit.import_storyboard import StoryboardError, import_storyboard, merge_reimport
+from filmkit.model import AiClip, BarChart, ClipId, FigureClip, Keyframe, Mode, Overlay
+
+
+def test_import_builds_parts_cuts_and_clips(storyboard_raw: dict[str, Any]) -> None:
+    film = import_storyboard(storyboard_raw)
+
+    assert film.title == "Sample film"
+    assert [p.no for p in film.parts] == [1, 2]
+    assert film.parts[1].question == "Can you earn here?"
+    assert [c.id for c in film.cuts] == ["1-1", "1-2", "2-1"]
+    assert film.cuts[1].mode is Mode.MOTION
+    assert film.cuts[1].name_tag == "職人"
+
+
+def test_import_maps_clip_kinds(storyboard_raw: dict[str, Any]) -> None:
+    film = import_storyboard(storyboard_raw)
+
+    first, figure = film.cuts[0].clips[0], film.cuts[2].clips[0]
+    assert isinstance(first, AiClip)
+    assert first.planned_sec == 6
+    assert first.prompt is None
+    assert isinstance(figure, FigureClip)
+
+
+def test_import_maps_overlay_and_graph(storyboard_raw: dict[str, Any]) -> None:
+    film = import_storyboard(storyboard_raw)
+
+    assert film.cuts[1].figure == Overlay(text="全国の51%", note="1895年")
+    chart = film.cuts[2].figure
+    assert isinstance(chart, BarChart)
+    assert chart.unit == "分"
+    assert [(b.label, b.value, b.display) for b in chart.bars] == [
+        ("東京", 171.0, "2時間51分"),
+        ("大阪", 104.0, "約1時間44分"),
+    ]
+    assert film.cuts[2].group == "Strategy 1"
+
+
+def test_import_rejects_unknown_clip_kind(storyboard_raw: dict[str, Any]) -> None:
+    storyboard_raw["cuts"][0]["clips"][0]["kind"] = "something"
+
+    with pytest.raises(StoryboardError, match="1-1-1"):
+        import_storyboard(storyboard_raw)
+
+
+def test_import_rejects_duplicate_clip_ids(storyboard_raw: dict[str, Any]) -> None:
+    storyboard_raw["cuts"][1]["clips"][1]["id"] = "1-2-1"
+
+    with pytest.raises(StoryboardError, match="duplicate"):
+        import_storyboard(storyboard_raw)
+
+
+def test_reimport_keeps_work_and_reports_changes(storyboard_raw: dict[str, Any]) -> None:
+    old = import_storyboard(storyboard_raw)
+    clip = old.cuts[0].clips[0]
+    assert isinstance(clip, AiClip)
+    worked = dataclasses.replace(
+        clip, prompt="a prompt", keyframe=Keyframe(path="k.png", approved=True)
+    )
+    old = dataclasses.replace(
+        old,
+        cuts=(dataclasses.replace(old.cuts[0], clips=(worked,)), *old.cuts[1:]),
+    )
+    storyboard_raw["cuts"][1]["clips"].pop()
+    storyboard_raw["cuts"][2]["clips"].append(
+        {"id": "2-1-2", "sec": 5, "kind": "AIで作る", "visual_ja": "", "visual_en": "x"}
+    )
+
+    merged, report = merge_reimport(old, import_storyboard(storyboard_raw))
+
+    kept = merged.cuts[0].clips[0]
+    assert isinstance(kept, AiClip)
+    assert kept.prompt == "a prompt"
+    assert kept.keyframe == Keyframe(path="k.png", approved=True)
+    assert report.added == (ClipId("2-1-2"),)
+    assert report.removed == (ClipId("1-2-2"),)
