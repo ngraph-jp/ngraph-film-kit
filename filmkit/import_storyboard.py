@@ -18,6 +18,7 @@ from filmkit.model import (
     Figure,
     FigureClip,
     Film,
+    Gate,
     Mode,
     Overlay,
     Part,
@@ -35,8 +36,26 @@ class StoryboardError(ValueError):
 
 @dataclass(frozen=True)
 class ReimportReport:
-    added: tuple[ClipId, ...]
-    removed: tuple[ClipId, ...]
+    """What changed in the storyboard, by clip or cut id."""
+
+    added: tuple[ClipId, ...] = ()
+    removed: tuple[ClipId, ...] = ()
+    visual_changed: tuple[ClipId, ...] = ()
+    length_changed: tuple[ClipId, ...] = ()
+    narration_changed: tuple[CutId, ...] = ()
+    text_changed: tuple[CutId, ...] = ()
+
+    def any_change(self) -> bool:
+        return any(
+            (
+                self.added,
+                self.removed,
+                self.visual_changed,
+                self.length_changed,
+                self.narration_changed,
+                self.text_changed,
+            )
+        )
 
 
 def import_storyboard(raw: Mapping[str, Any]) -> Film:
@@ -55,7 +74,6 @@ def import_storyboard(raw: Mapping[str, Any]) -> Film:
 def merge_reimport(old: Film, new: Film) -> tuple[Film, ReimportReport]:
     old_clips = {k.id: k for c in old.cuts for k in c.clips}
     old_cuts = {c.id: c for c in old.cuts}
-    new_ids = [k.id for c in new.cuts for k in c.clips]
 
     def keep_work(clip: Clip) -> Clip:
         prev = old_clips.get(clip.id)
@@ -78,12 +96,57 @@ def merge_reimport(old: Film, new: Film) -> tuple[Film, ReimportReport]:
         )
         for c in new.cuts
     )
-    merged = dataclasses.replace(new, cuts=cuts, settings=old.settings, approvals=old.approvals)
-    report = ReimportReport(
-        added=tuple(i for i in new_ids if i not in old_clips),
-        removed=tuple(i for i in old_clips if i not in set(new_ids)),
+    report = _diff(old, new)
+    approvals = old.approvals
+    if report.any_change():
+        approvals -= {Gate.ANIMATIC}
+    if report.narration_changed or report.length_changed or report.added or report.removed:
+        approvals -= {Gate.NARRATION}
+    merged = dataclasses.replace(
+        new,
+        cuts=cuts,
+        settings=old.settings,
+        approvals=approvals,
+        style=old.style,
+        music=old.music,
     )
     return merged, report
+
+
+def _diff(old: Film, new: Film) -> ReimportReport:
+    old_clips = {k.id: k for c in old.cuts for k in c.clips}
+    new_clips = {k.id: k for c in new.cuts for k in c.clips}
+    old_cuts = {c.id: c for c in old.cuts}
+    both = [i for i in new_clips if i in old_clips]
+    shared_cuts = [c for c in new.cuts if c.id in old_cuts]
+    return ReimportReport(
+        added=tuple(i for i in new_clips if i not in old_clips),
+        removed=tuple(i for i in old_clips if i not in new_clips),
+        visual_changed=tuple(
+            i
+            for i in both
+            if (old_clips[i].visual_ja, old_clips[i].visual_en)
+            != (new_clips[i].visual_ja, new_clips[i].visual_en)
+            or type(old_clips[i]) is not type(new_clips[i])
+        ),
+        length_changed=tuple(
+            i for i in both if old_clips[i].planned_sec != new_clips[i].planned_sec
+        ),
+        narration_changed=tuple(
+            c.id for c in shared_cuts if c.narration != old_cuts[c.id].narration
+        ),
+        text_changed=tuple(
+            c.id
+            for c in shared_cuts
+            if (c.on_screen_text, c.name_tag, c.figure, c.group)
+            != (
+                old_cuts[c.id].on_screen_text,
+                old_cuts[c.id].name_tag,
+                old_cuts[c.id].figure,
+                old_cuts[c.id].group,
+            )
+        ),
+    )
 
 
 def _cut(raw: Mapping[str, Any]) -> Cut:

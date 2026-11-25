@@ -31,6 +31,8 @@ Requirements: `uv`, Python 3.12+, Node 22+ and FFmpeg. If one is missing, say wh
    - clips: `film-clips`
    - finish: `film-finish`
 
+Review rounds with the director (`film-review`) can happen at any step: the director edits the storyboard and a change list, never the plugin's files.
+
 Music (`film-music`) can be added any time after narration; it isn't a gate, but the final build refuses music not cleared for use.
 
 The order puts cheap steps first: the key frames (one still per AI shot, a few cents each) go into the first animatic, so the director judges structure and look together before any video money is spent.

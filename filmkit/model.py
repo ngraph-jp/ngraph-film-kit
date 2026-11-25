@@ -176,6 +176,7 @@ class Film:
     approvals: frozenset[Gate] = frozenset()
     style: Style | None = None
     music: tuple[MusicCue, ...] = ()
+    storyboard_source: str | None = None  # path to the storyboard JSON, relative to the workspace
 
     def ai_clips(self) -> tuple[AiClip, ...]:
         return tuple(k for c in self.cuts for k in c.clips if isinstance(k, AiClip))

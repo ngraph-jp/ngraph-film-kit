@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -13,12 +14,13 @@ from pathlib import Path
 from filmkit.animatic import ReferenceMusicInFinal, build_animatic
 from filmkit.checks import check_film
 from filmkit.costs import read_ledger, total_usd
-from filmkit.import_storyboard import import_storyboard, merge_reimport
+from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
 from filmkit.model import AiClip, ClipId, Gate, MusicCue, MusicUse, Style
 from filmkit.music import cue_length
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
+from filmkit.review_kit import FILE_NAMES, review_kit_files
 from filmkit.status import next_step
 from filmkit.store import FILM_FILE, load_film, save_film
 from filmkit.timeline import film_length
@@ -60,7 +62,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status", help="show where the film is and the next step")
     imp = sub.add_parser("import", help="create or update film.json from storyboard JSON")
-    imp.add_argument("source", type=Path)
+    imp.add_argument(
+        "source", type=Path, nargs="?", help="storyboard JSON (default: the one imported before)"
+    )
     sub.add_parser("check", help="check pacing and number rules")
     ani = sub.add_parser("animatic", help="write index.html (the Hyperframes composition)")
     ani.add_argument("--final", action="store_true", help="leave out review labels and subtitles")
@@ -110,6 +114,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     madd.add_argument("--volume", type=float, default=0.5)
     msub.add_parser("list", help="show the music cues")
     msub.add_parser("clear", help="remove all music cues")
+    rk = sub.add_parser("review-kit", help="write the director's guide and change list")
+    rk.add_argument("--lang", choices=sorted(FILE_NAMES), default="en")
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -137,6 +143,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.music_command == "add":
             return _music_add(workspace, args)
         return _music_list(workspace) if args.music_command == "list" else _music_clear(workspace)
+    if args.command == "review-kit":
+        return _review_kit(workspace, args.lang)
     if args.command == "approve":
         return _approve(workspace, Gate(args.gate))
     if args.command == "animatic":
@@ -144,19 +152,45 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 2
 
 
-def _import(workspace: Path, source: Path) -> int:
-    new = import_storyboard(json.loads(source.read_text("utf-8")))
+def _import(workspace: Path, source: Path | None) -> int:
     old = load_film(workspace)
+    if source is None:
+        if old is None or old.storyboard_source is None:
+            print("Give the storyboard JSON file to import.")
+            return 1
+        source = workspace / old.storyboard_source
+    new = import_storyboard(json.loads(source.read_text("utf-8")))
+    new = dataclasses.replace(
+        new, storyboard_source=os.path.relpath(source.resolve(), workspace.resolve())
+    )
     if old is None:
         film = new
         print(f"Imported {len(new.cuts)} cuts, {len(new.ai_clips())} AI clips.")
     else:
         film, report = merge_reimport(old, new)
-        print("Re-imported; kept prompts, key frames, takes and narration.")
-        print(f"added: {', '.join(report.added) or '-'}")
-        print(f"removed: {', '.join(report.removed) or '-'}")
+        film = dataclasses.replace(film, storyboard_source=new.storyboard_source)
+        print("Re-imported; kept style, prompts, key frames, takes, narration and music.")
+        _print_report(report)
     save_film(workspace, film)
     return _status(workspace)
+
+
+def _print_report(report: ReimportReport) -> None:
+    if not report.any_change():
+        print("No changes.")
+        return
+    rows = [
+        ("added", report.added, "write prompts and make key frames"),
+        ("removed", report.removed, "its files stay in clips/"),
+        ("visual changed", report.visual_changed, "check its image prompt and key frame"),
+        ("length changed", report.length_changed, "make its video clip again"),
+        ("narration changed", report.narration_changed, "run narrate"),
+        ("text or figure changed", report.text_changed, "rebuild the animatic"),
+    ]
+    for label, ids, todo in rows:
+        if ids:
+            print(f"{label}: {' '.join(ids)}  -> {todo}")
+    print("The director needs to approve the animatic again.")
 
 
 def _status(workspace: Path) -> int:
@@ -404,4 +438,18 @@ def _music_clear(workspace: Path) -> int:
         return 1
     save_film(workspace, dataclasses.replace(film, music=()))
     print("Removed all music cues (files stay in music/).")
+    return 0
+
+
+def _review_kit(workspace: Path, lang: str) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    files = review_kit_files(lang, film.title, film.storyboard_source)
+    guide, changes = FILE_NAMES[lang]["guide"], FILE_NAMES[lang]["changes"]
+    (workspace / guide).write_text(files[guide], "utf-8")
+    print(f"wrote: {workspace / guide}")
+    kept = not write_missing(workspace, {changes: files[changes]})
+    print(f"{'kept (the director’s)' if kept else 'wrote'}: {workspace / changes}")
     return 0

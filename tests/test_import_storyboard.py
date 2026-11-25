@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from filmkit.import_storyboard import StoryboardError, import_storyboard, merge_reimport
-from filmkit.model import AiClip, BarChart, ClipId, FigureClip, Keyframe, Mode, Overlay
+from filmkit.model import AiClip, BarChart, ClipId, FigureClip, Film, Keyframe, Mode, Overlay
 
 
 def test_import_builds_parts_cuts_and_clips(storyboard_raw: dict[str, Any]) -> None:
@@ -81,3 +81,50 @@ def test_reimport_keeps_work_and_reports_changes(storyboard_raw: dict[str, Any])
     assert kept.keyframe == Keyframe("k.png")
     assert report.added == (ClipId("2-1-2"),)
     assert report.removed == (ClipId("1-2-2"),)
+
+
+def _worked(raw: dict[str, Any]) -> Film:
+    from filmkit.model import Gate, MusicCue, MusicUse, Style
+
+    film = import_storyboard(raw)
+    return dataclasses.replace(
+        film,
+        style=Style(look="quiet light", avoid="no text"),
+        music=(MusicCue("music/a.m4a", MusicUse.REFERENCE, "Suno", 0.0, 0.0, 100.0),),
+        approvals=frozenset(Gate),
+    )
+
+
+def test_reimport_keeps_style_music_and_unaffected_approvals(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    from filmkit.model import Gate
+
+    old = _worked(storyboard_raw)
+
+    merged, report = merge_reimport(old, import_storyboard(storyboard_raw))
+
+    assert merged.style == old.style
+    assert merged.music == old.music
+    assert merged.approvals == frozenset(Gate)
+    assert not report.any_change()
+
+
+def test_reimport_reports_what_changed_and_what_to_redo(storyboard_raw: dict[str, Any]) -> None:
+    from filmkit.model import CutId, Gate
+
+    old = _worked(storyboard_raw)
+    storyboard_raw["cuts"][0]["clips"][0]["visual_en"] = "Snow at night"
+    storyboard_raw["cuts"][1]["clips"][1]["sec"] = 5
+    storyboard_raw["cuts"][1]["sec"] = 12
+    storyboard_raw["cuts"][1]["narration"] = "新しい文。"
+    storyboard_raw["cuts"][2]["on_screen_text"] = "新しい文字"
+
+    merged, report = merge_reimport(old, import_storyboard(storyboard_raw))
+
+    assert report.visual_changed == (ClipId("1-1-1"),)
+    assert report.length_changed == (ClipId("1-2-2"),)
+    assert report.narration_changed == (CutId("1-2"),)
+    assert report.text_changed == (CutId("2-1"),)
+    assert report.any_change()
+    assert merged.approvals == frozenset({Gate.STYLE})

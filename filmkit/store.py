@@ -67,6 +67,7 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "resolution": s.resolution,
             "pause_sec": s.pause_sec,
         },
+        "storyboard_source": film.storyboard_source,
         "approvals": sorted(g.value for g in film.approvals),
         "style": None
         if film.style is None
@@ -107,6 +108,7 @@ def film_from_dict(d: dict[str, Any]) -> Film:
         approvals=frozenset(Gate(g) for g in d["approvals"]),
         style=None if d["style"] is None else Style(d["style"]["look"], d["style"]["avoid"]),
         music=tuple(_music_from_dict(m) for m in d.get("music", [])),
+        storyboard_source=d.get("storyboard_source"),
     )
 
 

@@ -1,0 +1,62 @@
+# Director's guide: how to request changes ({{title}})
+
+Write what you want changed in one of two places below. Don't edit any other file.
+
+## Watch the latest version
+
+In `renders/`, the video with the highest version number (v1, v2…).
+
+## Where to write
+
+1. **Edit the storyboard file directly** (`{{storyboard}}`)
+   - narration
+   - on-screen text and name tags
+   - number overlays and charts
+   - the visual description (both languages)
+   - clip lengths, and whether a clip is AI footage or an HTML figure
+2. **Ask in `CHANGE_REQUESTS.md`** (the producer applies it with the plugin)
+   - the look of the whole film
+   - a shot's image or motion prompt
+   - remaking a key frame (say what's wrong)
+   - music (which track, from where, how loud)
+   - approvals (for example "animatic approved", "narration approved")
+
+## Rules when editing the storyboard
+
+- An AI clip is 3–15 whole seconds. A figure stays at least 5 seconds. A cut's clips add up to the cut's length.
+- Narration runs at most 5 Japanese characters per second.
+- One number per cut, always with a national value or rank beside it.
+- Don't change a clip's id (such as `3-2-1`). Give a new clip a new id.
+
+When you're done, tell the producer. Re-importing lists what changed and what has to be made again.
+
+---
+
+## For agents
+
+### May edit
+
+- `{{storyboard}}` (the storyboard JSON)
+- `CHANGE_REQUESTS.md` (append only; never delete earlier requests)
+- New music files: put them outside the film folder and give their path in a change request
+
+### Don't edit (the plugin makes and manages these)
+
+- `film.json`, `index.html`, `costs.jsonl`, `package.json`, `hyperframes.json`, `meta.json`
+- `clips/`, `audio/`, `music/`, `renders/`
+
+Why:
+- `film.json` is rewritten from the storyboard on every re-import, so edits made there are lost.
+- Steps that cost money (key frames, narration, video) run on the producer's computer, which holds the API key.
+- Shared drives don't merge edits made at the same time, so two people never edit the same file.
+
+### Storyboard JSON
+
+- `cuts[]`: `id`, `scene`, `sec`, `mode`, `narration`, `on_screen_text`, `name_tag`, `chart`, `group`, `clips[]`
+  - `chart`: `null`, `{"type": "overlay", "text": "...", "note": "comparison"}`, or `{"type": "graph", "unit": "...", "items": [["label", value, "shown"]], "note": "..."}`
+- `clips[]`: `id`, `sec`, `kind` (`ai` or `figure`), `visual_ja`, `visual_en`
+- Notes in brackets in the narration are not read aloud.
+
+### Writing a change request
+
+Append one request at a time in the format of `CHANGE_REQUESTS.md`, with `Status: open`. The producer changes it to `done` or `on hold (reason)`.
