@@ -1,3 +1,5 @@
+# pyright: basic
+# (The Google SDKs are only partly typed; this module is the network boundary.)
 """Thin wrappers around Google's APIs. The only module that makes network calls.
 
 Auth: the GEMINI_API_KEY environment variable. Cloud Text-to-Speech uses the same key when the
@@ -32,7 +34,7 @@ def synthesize(text: str, voice: str) -> bytes:
         if key
         else texttospeech.TextToSpeechClient()
     )
-    response = client.synthesize_speech(  # pyright: ignore[reportUnknownMemberType]
+    response = client.synthesize_speech(
         input=texttospeech.SynthesisInput(text=text),
         voice=texttospeech.VoiceSelectionParams(language_code=voice[:5], name=voice),
         audio_config=texttospeech.AudioConfig(
@@ -40,3 +42,24 @@ def synthesize(text: str, voice: str) -> bytes:
         ),
     )
     return response.audio_content
+
+
+def generate_image(prompt: str, model: str) -> bytes:
+    """One 16:9 still at 2K through the Interactions API."""
+    import base64
+
+    from google import genai
+    from google.genai.interactions import Interaction
+
+    client = genai.Client(api_key=api_key())
+    interaction = client.interactions.create(
+        model=model,
+        input=prompt,
+        response_format={"type": "image", "aspect_ratio": "16:9", "image_size": "2K"},
+    )
+    if not isinstance(interaction, Interaction):
+        raise RuntimeError("expected a single response, got a stream")
+    image = interaction.output_image
+    if image is None or not image.data:
+        raise RuntimeError(f"no image returned (status: {interaction.status})")
+    return base64.b64decode(image.data)

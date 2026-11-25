@@ -21,3 +21,18 @@ class FakeSpeech:
     def __call__(self, text: str, voice: str) -> bytes:
         self.calls.append((text, voice))
         return make_wav(len(text) / 5)
+
+
+PNG_1PX = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+)
+
+
+class FakeImages:
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def __call__(self, prompt: str, model: str) -> bytes:
+        self.prompts.append(prompt)
+        return PNG_1PX

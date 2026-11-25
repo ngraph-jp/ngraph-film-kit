@@ -12,6 +12,7 @@ from filmkit.animatic import build_animatic
 from filmkit.checks import check_film
 from filmkit.costs import read_ledger, total_usd
 from filmkit.import_storyboard import import_storyboard, merge_reimport
+from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
 from filmkit.model import AiClip, ClipId, Gate, Style
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
@@ -31,6 +32,12 @@ def speech_engine() -> Speech:
     from filmkit.google_api import synthesize
 
     return synthesize
+
+
+def image_engine() -> ImageGen:
+    from filmkit.google_api import generate_image
+
+    return generate_image
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -59,6 +66,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--image", help="what the key frame shows")
     pr.add_argument("--motion", help="how the shot moves")
     pr.add_argument("--file", type=Path, help='JSON: {"<clip id>": {"image": ..., "motion": ...}}')
+    kf = sub.add_parser("keyframe", help="make key frames (Google image model)")
+    kf.add_argument("clips", nargs="*", help="clip ids, e.g. 1-4-1 3-2-1")
+    kf.add_argument("--part", type=int, help="every AI clip in this part")
+    kf.add_argument("--missing", action="store_true", help="every AI clip without a key frame")
+    kf.add_argument("--estimate", action="store_true", help="show count and cost, make nothing")
+    kf.add_argument("--workers", type=int, default=3, help="images made at the same time")
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -78,6 +91,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _style(workspace, Style(look=args.look.strip(), avoid=args.avoid.strip()))
     if args.command == "prompt":
         return _prompt(workspace, args.clip, args.image, args.motion, args.file)
+    if args.command == "keyframe":
+        return _keyframe(
+            workspace, args.clips, args.part, args.missing, args.estimate, args.workers
+        )
     if args.command == "approve":
         return _approve(workspace, Gate(args.gate))
     if args.command == "animatic":
@@ -250,3 +267,42 @@ def _prompt(
     print(f"Updated {len(updates)} clips.")
     print(f"{missing} AI clips still without an image prompt.")
     return 0
+
+
+def _keyframe(
+    workspace: Path,
+    ids: list[str],
+    part: int | None,
+    missing: bool,
+    estimate: bool,
+    workers: int,
+) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    if not ids and part is None and not missing:
+        print("Choose clips: ids (e.g. 1-4-1 3-2-1), --part N, or --missing.")
+        return 1
+    try:
+        chosen = select_clips(film, ids=ids, part=part, missing=missing)
+    except ValueError as e:
+        print(f"Can't make key frames: {e}")
+        return 1
+    count, usd = estimate_keyframes(film, chosen)
+    print(f"{count} key frames, about ${usd:.2f}: {' '.join(chosen)}")
+    if estimate or not chosen:
+        return 0
+    try:
+        film, failed = make_keyframes(workspace, film, chosen, image_engine(), workers=workers)
+    except NoStyle as e:
+        print(f"Can't make key frames: {e}")
+        return 1
+    save_film(workspace, film)
+    for clip_id, error in failed.items():
+        print(f"  failed {clip_id}: {error}")
+    print(f"Made {count - len(failed)} of {count}.")
+    (workspace / "index.html").write_text(build_animatic(film, draft=True), "utf-8")
+    print("Rebuilt the animatic (index.html).")
+    _cost(workspace)
+    return 1 if failed else 0
