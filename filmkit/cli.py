@@ -7,8 +7,10 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+from filmkit.animatic import build_animatic
 from filmkit.checks import check_film
 from filmkit.import_storyboard import import_storyboard, merge_reimport
+from filmkit.project_files import hyperframes_files, write_missing
 from filmkit.status import next_step
 from filmkit.store import FILM_FILE, load_film, save_film
 
@@ -21,6 +23,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     imp = sub.add_parser("import", help="create or update film.json from storyboard JSON")
     imp.add_argument("source", type=Path)
     sub.add_parser("check", help="check pacing and number rules")
+    ani = sub.add_parser("animatic", help="write index.html (the Hyperframes composition)")
+    ani.add_argument("--final", action="store_true", help="leave out review labels and subtitles")
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -30,6 +34,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _import(workspace, args.source)
     if args.command == "check":
         return _check(workspace)
+    if args.command == "animatic":
+        return _animatic(workspace, final=args.final)
     return 2
 
 
@@ -68,3 +74,14 @@ def _check(workspace: Path) -> int:
         print(f"  {issue.subject}  {issue.rule.value}: {issue.message}")
     print(f"check NG {len(issues)}")
     return 1 if issues else 0
+
+
+def _animatic(workspace: Path, final: bool) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    write_missing(workspace, hyperframes_files(film.title))
+    (workspace / "index.html").write_text(build_animatic(film, draft=not final), "utf-8")
+    print(f"Wrote {workspace / 'index.html'} ({'final' if final else 'draft'}).")
+    return 0

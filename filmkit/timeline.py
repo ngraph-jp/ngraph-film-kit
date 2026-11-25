@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
-from filmkit.model import Cut, Film, Settings
+from filmkit.model import Clip, Cut, Film, Settings
 
 
 def cut_length(cut: Cut, settings: Settings) -> float:
@@ -27,3 +28,22 @@ def cut_starts(film: Film) -> tuple[float, ...]:
 
 def film_length(film: Film) -> float:
     return round(sum(cut_length(c, film.settings) for c in film.cuts), 3)
+
+
+@dataclass(frozen=True)
+class Slot:
+    clip: Clip
+    start: float
+    duration: float
+
+
+def clip_slots(cut: Cut, start: float, length: float) -> tuple[Slot, ...]:
+    """Clips play back to back; the last one absorbs any extra time from a long narration."""
+    slots: list[Slot] = []
+    t = start
+    for i, clip in enumerate(cut.clips):
+        last = i == len(cut.clips) - 1
+        duration = round(start + length - t, 3) if last else float(clip.planned_sec)
+        slots.append(Slot(clip, round(t, 3), duration))
+        t += clip.planned_sec
+    return tuple(slots)

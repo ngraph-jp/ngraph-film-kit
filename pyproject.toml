@@ -27,6 +27,9 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]  # Japanese full-width punctuation is intended
 
+[tool.ruff.lint.per-file-ignores]
+"filmkit/animatic.py" = ["E501"]  # HTML/CSS template strings
+
 [tool.pyright]
 include = ["filmkit", "tests"]
 typeCheckingMode = "strict"
