@@ -18,6 +18,7 @@ from filmkit.model import (
     Figure,
     FigureClip,
     Film,
+    FootageClip,
     Gate,
     Mode,
     Overlay,
@@ -27,6 +28,7 @@ from filmkit.model import (
 
 AI_KINDS = {"AIで作る", "ai"}
 FIGURE_KINDS = {"編集で作る図", "figure"}
+REAL_FOOTAGE_MARK = "【実写】"
 MODES = {"静": Mode.STILL, "動": Mode.MOTION, "図": Mode.FIGURE}
 
 
@@ -86,6 +88,8 @@ def merge_reimport(old: Film, new: Film) -> tuple[Film, ReimportReport]:
                 takes=prev.takes,
                 chosen=prev.chosen,
             )
+        if isinstance(clip, FootageClip) and isinstance(prev, FootageClip):
+            return dataclasses.replace(clip, footage=prev.footage)
         return clip
 
     cuts = tuple(
@@ -168,6 +172,8 @@ def _cut(raw: Mapping[str, Any]) -> Cut:
 def _clip(raw: Mapping[str, Any]) -> Clip:
     kind = raw.get("kind", "")
     args = (ClipId(raw["id"]), int(raw["sec"]), raw.get("visual_ja", ""), raw.get("visual_en", ""))
+    if kind in AI_KINDS and args[2].startswith(REAL_FOOTAGE_MARK):
+        return FootageClip(*args)
     if kind in AI_KINDS:
         return AiClip(*args, image_prompt=raw.get("prompt") or None)
     if kind in FIGURE_KINDS:

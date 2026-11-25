@@ -8,15 +8,17 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from filmkit.animatic import ReferenceMusicInFinal, build_animatic
 from filmkit.checks import check_film
 from filmkit.costs import read_ledger, total_usd
+from filmkit.footage import attach_footage, credits, footage_clips, footage_path
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
-from filmkit.model import AiClip, ClipId, Gate, MusicCue, MusicUse, Style
+from filmkit.model import AiClip, ClipId, Footage, Gate, MusicCue, MusicUse, Style
 from filmkit.music import cue_length
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
@@ -25,12 +27,23 @@ from filmkit.status import next_step
 from filmkit.store import FILM_FILE, load_film, save_film
 from filmkit.timeline import film_length
 
-SETTABLE = {
+
+def parse_switch(value: str) -> bool:
+    word = value.strip().lower()
+    if word in ("true", "on", "yes", "1"):
+        return True
+    if word in ("false", "off", "no", "0"):
+        return False
+    raise ValueError(f"expected on or off, got {value!r}")
+
+
+SETTABLE: dict[str, Callable[[str], Any]] = {
     "voice": str,
     "video_model": str,
     "image_model": str,
     "resolution": str,
     "pause_sec": float,
+    "narrated": parse_switch,
 }
 
 
@@ -114,6 +127,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     madd.add_argument("--volume", type=float, default=0.5)
     msub.add_parser("list", help="show the music cues")
     msub.add_parser("clear", help="remove all music cues")
+    ftg = sub.add_parser("footage", help="attach licensed real footage to 【実写】 clips")
+    fsub = ftg.add_subparsers(dest="footage_command", required=True)
+    fset = fsub.add_parser("set", help="copy a licensed photo or video into the film folder")
+    fset.add_argument("clip", help="clip id, e.g. 5-18-1")
+    fset.add_argument("file", type=Path)
+    fset.add_argument("--source", required=True, help="the page it came from (URL)")
+    fset.add_argument("--licence", required=True, help="e.g. 'CC BY 4.0' or '写真AC'")
+    fset.add_argument("--credit", default="", help="name for the end credits, if the licence asks")
+    fsub.add_parser("list", help="show real-footage clips and the credits they need")
     rk = sub.add_parser("review-kit", help="write the director's guide and change list")
     rk.add_argument("--lang", choices=sorted(FILE_NAMES), default="en")
     args = parser.parse_args(argv)
@@ -143,6 +165,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.music_command == "add":
             return _music_add(workspace, args)
         return _music_list(workspace) if args.music_command == "list" else _music_clear(workspace)
+    if args.command == "footage":
+        if args.footage_command == "set":
+            return _footage_set(workspace, args)
+        return _footage_list(workspace)
     if args.command == "review-kit":
         return _review_kit(workspace, args.lang)
     if args.command == "approve":
@@ -170,12 +196,12 @@ def _import(workspace: Path, source: Path | None) -> int:
         film, report = merge_reimport(old, new)
         film = dataclasses.replace(film, storyboard_source=new.storyboard_source)
         print("Re-imported; kept style, prompts, key frames, takes, narration and music.")
-        _print_report(report)
+        _print_report(report, film.settings.narrated)
     save_film(workspace, film)
     return _status(workspace)
 
 
-def _print_report(report: ReimportReport) -> None:
+def _print_report(report: ReimportReport, narrated: bool = True) -> None:
     if not report.any_change():
         print("No changes.")
         return
@@ -184,7 +210,7 @@ def _print_report(report: ReimportReport) -> None:
         ("removed", report.removed, "its files stay in clips/"),
         ("visual changed", report.visual_changed, "check its image prompt and key frame"),
         ("length changed", report.length_changed, "make its video clip again"),
-        ("narration changed", report.narration_changed, "run narrate"),
+        ("narration changed", report.narration_changed if narrated else (), "run narrate"),
         ("text or figure changed", report.text_changed, "rebuild the animatic"),
     ]
     for label, ids, todo in rows:
@@ -256,7 +282,12 @@ def _set(workspace: Path, key: str, value: str) -> int:
     if key not in SETTABLE:
         print(f"Unknown setting {key!r}. Settable: {', '.join(SETTABLE)}")
         return 1
-    settings = dataclasses.replace(film.settings, **{key: SETTABLE[key](value)})
+    try:
+        parsed = SETTABLE[key](value)
+    except ValueError as e:
+        print(f"Can't set {key}: {e}")
+        return 1
+    settings = dataclasses.replace(film.settings, **{key: parsed})
     save_film(workspace, dataclasses.replace(film, settings=settings))
     print(f"{key} = {value}")
     return 0
@@ -266,6 +297,10 @@ def _narrate(workspace: Path, samples: list[str] | None, text: str | None = None
     film = load_film(workspace)
     if film is None:
         print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    if not film.settings.narrated:
+        print("This film has no narration (music and on-screen text only).")
+        print("To voice it, run: filmkit set narrated on")
         return 1
     speech = speech_engine()
     if samples:
@@ -452,4 +487,43 @@ def _review_kit(workspace: Path, lang: str) -> int:
     print(f"wrote: {workspace / guide}")
     kept = not write_missing(workspace, {changes: files[changes]})
     print(f"{'kept (the director’s)' if kept else 'wrote'}: {workspace / changes}")
+    return 0
+
+
+def _footage_set(workspace: Path, args: argparse.Namespace) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    source: Path = args.file
+    clip_id = ClipId(args.clip)
+    rel = footage_path(clip_id, source)
+    footage = Footage(path=rel, source_url=args.source, licence=args.licence, credit=args.credit)
+    try:
+        film = attach_footage(film, clip_id, footage)
+    except ValueError as e:
+        print(f"Not attached: {e}")
+        return 1
+    (workspace / rel).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, workspace / rel)
+    save_film(workspace, film)
+    print(f"{clip_id}: {rel} ({args.licence})")
+    return _footage_list(workspace)
+
+
+def _footage_list(workspace: Path) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    for k in footage_clips(film):
+        if k.footage is None:
+            print(f"  {k.id}  waiting  {k.visual_ja}")
+        else:
+            print(f"  {k.id}  {k.footage.path}  {k.footage.licence}  {k.footage.source_url}")
+    lines = credits(film)
+    if lines:
+        print("Credits:")
+        for line in lines:
+            print(f"  {line}")
     return 0

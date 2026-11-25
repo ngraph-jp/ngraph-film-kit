@@ -33,6 +33,8 @@ Requirements: `uv`, Python 3.12+, Node 22+ and FFmpeg. If one is missing, say wh
 
 Review rounds with the director (`film-review`) can happen at any step: the director edits the storyboard and a change list, never the plugin's files.
 
+A film with no voice skips narration (`set narrated off`).
+
 Music (`film-music`) can be added any time after narration; it isn't a gate, but the final build refuses music not cleared for use.
 
 The order puts cheap steps first: the key frames (one still per AI shot, a few cents each) go into the first animatic, so the director judges structure and look together before any video money is spent.
@@ -40,7 +42,7 @@ The order puts cheap steps first: the key frames (one still per AI shot, a few c
 ## Rules for every film
 
 - Maps, charts, numbers and text are built in HTML, never with AI video, because AI video garbles them.
-- Real places stay generic or use licensed footage. Only the user's own key frames or licensed images go to the models.
+- Real places stay generic or use licensed footage. Photos, screenshots and video frames may go to the models as references for a shot; only licensed footage is shown in the film as-is.
 - Every take of a clip is kept with how it was made. One take is marked as used.
 - Every Google API call is logged with its cost. Before any step that spends money, show the estimate and ask.
 - Hyperframes: never send its optional usage report (the `npx hyperframes events` beacon its skill offers). Skip it without asking.

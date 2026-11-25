@@ -38,10 +38,14 @@ class Issue:
 
 
 def check_film(film: Film) -> list[Issue]:
-    return [issue for cut in film.cuts for issue in check_cut(cut, cut_length(cut, film.settings))]
+    return [
+        issue
+        for cut in film.cuts
+        for issue in check_cut(cut, cut_length(cut, film.settings), film.settings.narrated)
+    ]
 
 
-def check_cut(cut: Cut, length: float) -> list[Issue]:
+def check_cut(cut: Cut, length: float, narrated: bool = True) -> list[Issue]:
     issues: list[Issue] = []
     for clip in cut.clips:
         if isinstance(clip, FigureClip) and clip.planned_sec < FIGURE_MIN_SEC:
@@ -65,7 +69,7 @@ def check_cut(cut: Cut, length: float) -> list[Issue]:
             Issue(cut.id, Rule.CLIPS_DONT_FILL_CUT, "clip lengths don't add up to the cut length")
         )
     chars = count_spoken_chars(cut.narration)
-    if chars / length > NARRATION_MAX_CPS:
+    if narrated and chars / length > NARRATION_MAX_CPS:
         issues.append(
             Issue(
                 cut.id,

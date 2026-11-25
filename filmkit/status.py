@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 
+from filmkit.footage import footage_clips
 from filmkit.model import Film, Gate
 from filmkit.narration import is_voiced_current
 
@@ -28,8 +29,10 @@ def next_step(film: Film | None) -> Step:
         return Step.KEYFRAMES
     if Gate.ANIMATIC not in film.approvals:
         return Step.ANIMATIC
-    if Gate.NARRATION not in film.approvals or not all(is_voiced_current(c) for c in film.cuts):
+    if film.settings.narrated and (
+        Gate.NARRATION not in film.approvals or not all(is_voiced_current(c) for c in film.cuts)
+    ):
         return Step.NARRATION
-    if any(k.chosen is None for k in clips):
+    if any(k.chosen is None for k in clips) or any(k.footage is None for k in footage_clips(film)):
         return Step.CLIPS
     return Step.FINISH

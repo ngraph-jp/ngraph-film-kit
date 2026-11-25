@@ -10,7 +10,7 @@ from filmkit.model import Clip, Cut, Film, Settings
 
 def cut_length(cut: Cut, settings: Settings) -> float:
     """The planned length, or longer if the voiced narration plus a pause needs more time."""
-    if cut.voiced is None:
+    if cut.voiced is None or not settings.narrated:
         return float(cut.planned_sec)
     return max(
         float(cut.planned_sec), math.ceil((cut.voiced.audio_sec + settings.pause_sec) * 10) / 10

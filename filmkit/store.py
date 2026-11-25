@@ -19,6 +19,8 @@ from filmkit.model import (
     Figure,
     FigureClip,
     Film,
+    Footage,
+    FootageClip,
     Gate,
     Keyframe,
     Mode,
@@ -66,6 +68,7 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "voice": s.voice,
             "resolution": s.resolution,
             "pause_sec": s.pause_sec,
+            "narrated": s.narrated,
         },
         "storyboard_source": film.storyboard_source,
         "approvals": sorted(g.value for g in film.approvals),
@@ -190,6 +193,20 @@ def _clip_to_dict(k: Clip) -> dict[str, Any]:
     }
     if isinstance(k, FigureClip):
         return {"kind": "figure", **base}
+    if isinstance(k, FootageClip):
+        f = k.footage
+        return {
+            "kind": "footage",
+            **base,
+            "footage": None
+            if f is None
+            else {
+                "path": f.path,
+                "source_url": f.source_url,
+                "licence": f.licence,
+                "credit": f.credit,
+            },
+        }
     return {
         "kind": "ai",
         **base,
@@ -217,6 +234,14 @@ def _clip_from_dict(d: dict[str, Any]) -> Clip:
     args = (ClipId(d["id"]), d["planned_sec"], d["visual_ja"], d["visual_en"])
     if d["kind"] == "figure":
         return FigureClip(*args)
+    if d["kind"] == "footage":
+        f = d["footage"]
+        return FootageClip(
+            *args,
+            footage=None
+            if f is None
+            else Footage(f["path"], f["source_url"], f["licence"], f["credit"]),
+        )
     kf = d["keyframe"]
     return AiClip(
         *args,

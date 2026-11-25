@@ -109,3 +109,41 @@ def test_text_is_escaped_and_ids_unique(storyboard_raw: dict[str, Any]) -> None:
     assert '<script>alert("x")' not in html
     ids = re.findall(r'\bid="([^"]+)"', html)
     assert len(ids) == len(set(ids))
+
+
+def test_figure_card_text_is_large_with_one_line_per_slash(storyboard_raw: dict[str, Any]) -> None:
+    film = _film(storyboard_raw)
+    cut = dataclasses.replace(film.cuts[2], on_screen_text="AXの推進／人への投資")
+    html = build_animatic(dataclasses.replace(film, cuts=(*film.cuts[:2], cut)), draft=True)
+
+    assert 'class="clip ost on-washi title"' in html
+    assert re.search(r'<span id="ost-2-1-l0">AXの推進</span>', html)
+    assert re.search(r'<span id="ost-2-1-l1">人への投資</span>', html)
+    assert html.index('"#ost-2-1-l0"') < html.index('"#ost-2-1-l1"')
+
+
+def test_text_over_footage_stays_one_line(storyboard_raw: dict[str, Any]) -> None:
+    film = _film(storyboard_raw)
+    cut = dataclasses.replace(film.cuts[0], on_screen_text="技術を磨き、次の産業へ。")
+    html = build_animatic(dataclasses.replace(film, cuts=(cut, *film.cuts[1:])), draft=True)
+
+    assert '<p id="ost-1-1-in">技術を磨き、次の産業へ。</p>' in html
+
+
+def test_figure_card_with_title_text_has_no_description_behind_it(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    film = _film(storyboard_raw)
+    cut = dataclasses.replace(film.cuts[2], on_screen_text="嶺北｜嶺南", figure=None)
+    html = build_animatic(dataclasses.replace(film, cuts=(*film.cuts[:2], cut)), draft=True)
+
+    slot = re.search(r'<div id="slot-2-1-1"[^>]*>(.*?)</div>', html)
+    assert slot and slot.group(1) == ""
+
+
+def test_many_title_lines_use_a_smaller_size(storyboard_raw: dict[str, Any]) -> None:
+    film = _film(storyboard_raw)
+    cut = dataclasses.replace(film.cuts[2], on_screen_text="一／二／三／四／五")
+    html = build_animatic(dataclasses.replace(film, cuts=(*film.cuts[:2], cut)), draft=True)
+
+    assert 'class="clip ost on-washi title many"' in html

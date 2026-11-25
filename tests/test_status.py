@@ -76,3 +76,17 @@ def test_changed_narration_text_sends_back_to_narration(storyboard_raw: dict[str
     )
 
     assert next_step(film) is Step.NARRATION
+
+
+def test_real_footage_waiting_keeps_film_in_clips_step(storyboard_raw: dict[str, Any]) -> None:
+    from filmkit.import_storyboard import import_storyboard as imp
+
+    storyboard_raw["cuts"][1]["clips"][1]["visual_ja"] = "【実写】港"
+    film = _voiced(imp(storyboard_raw))
+    take = Take(TakeId("take-001"), "t.mp4", "p", "m", "1080p", 7, 0.7, "now")
+    film = _map_ai(
+        film, image_prompt="p", keyframe=Keyframe("k.png"), takes=(take,), chosen=take.id
+    )
+    film = dataclasses.replace(film, style=Style(look="l", avoid="a"), approvals=frozenset(Gate))
+
+    assert next_step(film) is Step.CLIPS

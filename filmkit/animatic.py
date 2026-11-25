@@ -9,7 +9,18 @@ from __future__ import annotations
 import json
 from html import escape
 
-from filmkit.model import AiClip, BarChart, Cut, FigureClip, Film, MusicUse, Overlay
+from filmkit.footage import is_video
+from filmkit.model import (
+    AiClip,
+    BarChart,
+    Clip,
+    Cut,
+    FigureClip,
+    Film,
+    FootageClip,
+    MusicUse,
+    Overlay,
+)
 from filmkit.music import VOICE_OFFSET_SEC, cue_length, duck_points, voice_intervals
 from filmkit.narration import spoken_text
 from filmkit.timeline import Slot, clip_slots, cut_length, cut_starts, film_length
@@ -21,6 +32,7 @@ class ReferenceMusicInFinal(ValueError):
     pass
 
 
+TITLE_MAX_LARGE_LINES = 3
 MODE_LABEL = {"still": "静", "motion": "動", "figure": "図"}
 
 CSS = """
@@ -59,6 +71,9 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .ost p { font-family: var(--display); font-size: 72px; color: var(--washi); max-width: 1500px;
   text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); }
 .ost.on-washi p { color: var(--ink); text-shadow: none; }
+.ost.title p { font-size: 132px; line-height: 1.35; }
+.ost.title p span { display: block; }
+.ost.title.many p { font-size: 84px; }
 .tag { z-index: 11; }
 .tag span { position: absolute; right: 144px; bottom: 140px; font-size: 34px; color: var(--washi);
   border-left: 6px solid var(--amber); padding: 6px 0 6px 18px; background: rgba(27, 27, 27, 0.5); }
@@ -95,7 +110,7 @@ def build_animatic(film: Film, draft: bool) -> str:
         length = cut_length(cut, film.settings)
         for slot in clip_slots(cut, start, length):
             elements.append(_slot(slot, cut))
-            if isinstance(slot.clip, AiClip) and slot.clip.chosen is None and slot.clip.keyframe:
+            if _is_still(slot.clip):
                 tweens.append(
                     f'tl.fromTo("#slot-{slot.clip.id}", {{ scale: 1 }}, '
                     f'{{ scale: 1.06, duration: {_n(slot.duration)}, ease: "none" }}, {_n(slot.start)});'
@@ -118,13 +133,13 @@ def build_animatic(film: Film, draft: bool) -> str:
                 _timed("div", f"lbl-{cut.id}", "clip draftlabel", start, length, 4)
                 + f"<span>{escape(label)}</span></div>"
             )
-            text = spoken_text(cut.narration)
+            text = spoken_text(cut.narration) if film.settings.narrated else ""
             if text:
                 elements.append(
                     _timed("div", f"sub-{cut.id}", "clip sub", start, length, 4)
                     + f"<p><span>{escape(text)}</span></p></div>"
                 )
-        if cut.voiced is not None:
+        if cut.voiced is not None and film.settings.narrated:
             elements.append(
                 f'<audio id="vo-{cut.id}" src="{escape(cut.voiced.audio)}" '
                 f'data-start="{_n(start + VOICE_OFFSET_SEC)}" '
@@ -205,7 +220,16 @@ def _slot(slot: Slot, cut: Cut) -> str:
         if clip.keyframe is not None:
             return f'<img id="{sid}" class="clip slot" src="{escape(clip.keyframe.path)}" {timing} alt="" />'
         kind, extra = f"AI映像 · {clip.planned_sec}s", ""
-    elif isinstance(cut.figure, BarChart):
+    elif isinstance(clip, FootageClip):
+        if clip.footage is not None and is_video(clip.footage.path):
+            return (
+                f'<video id="{sid}" class="clip slot" src="{escape(clip.footage.path)}" {timing} '
+                f'data-media-start="0" muted playsinline></video>'
+            )
+        if clip.footage is not None:
+            return f'<img id="{sid}" class="clip slot" src="{escape(clip.footage.path)}" {timing} alt="" />'
+        kind, extra = f"実写（素材待ち） · {clip.planned_sec}s", ""
+    elif isinstance(cut.figure, BarChart) or (cut.on_screen_text and _washi(cut)):
         return f'<div id="{sid}" class="clip slot placeholder figure-ph" {timing}></div>'
     else:
         kind, extra = f"HTMLの図 · {clip.planned_sec}s", " figure-ph"
@@ -248,9 +272,22 @@ def _cut_layers(cut: Cut, start: float, length: float) -> tuple[list[str], list[
             + f"{note}</div></div>"
         )
         tweens.append(_fade_in(f"#ov-{cut.id}-in", start + 0.5))
-    if cut.on_screen_text:
+    if cut.on_screen_text and _washi(cut):
+        lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
+        many = " many" if len(lines) > TITLE_MAX_LARGE_LINES else ""
+        spans = "".join(
+            f'<span id="ost-{cut.id}-l{i}">{escape(t)}</span>' for i, t in enumerate(lines)
+        )
         elements.append(
-            _timed("div", f"ost-{cut.id}", "clip ost" + _washi(cut), start, length, 2)
+            _timed("div", f"ost-{cut.id}", f"clip ost on-washi title{many}", start, length, 2)
+            + f"<p>{spans}</p></div>"
+        )
+        tweens += [
+            _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 0.7) for i in range(len(lines))
+        ]
+    elif cut.on_screen_text:
+        elements.append(
+            _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2)
             + f'<p id="ost-{cut.id}-in">{escape(cut.on_screen_text)}</p></div>'
         )
         tweens.append(_fade_in(f"#ost-{cut.id}-in", start + 0.4))
@@ -261,6 +298,15 @@ def _cut_layers(cut: Cut, start: float, length: float) -> tuple[list[str], list[
         )
         tweens.append(_fade_in(f"#tag-{cut.id}-in", start + 0.6))
     return elements, tweens
+
+
+def _is_still(clip: Clip) -> bool:
+    """A photo or key frame on screen, which gets a slow zoom so it doesn't look frozen."""
+    if isinstance(clip, AiClip):
+        return clip.chosen is None and clip.keyframe is not None
+    if isinstance(clip, FootageClip):
+        return clip.footage is not None and not is_video(clip.footage.path)
+    return False
 
 
 def _washi(cut: Cut) -> str:

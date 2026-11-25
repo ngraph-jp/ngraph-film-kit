@@ -18,6 +18,8 @@ def cue_length(cue: MusicCue, film_sec: float) -> float:
 
 
 def voice_intervals(film: Film) -> list[tuple[float, float]]:
+    if not film.settings.narrated:
+        return []
     return [
         (
             round(start + VOICE_OFFSET_SEC, 3),

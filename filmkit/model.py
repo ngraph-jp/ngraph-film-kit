@@ -124,7 +124,31 @@ class FigureClip:
     visual_en: str
 
 
-Clip = AiClip | FigureClip
+@dataclass(frozen=True)
+class Footage:
+    """A licensed photo or video used as-is, with what its licence asks of us.
+
+    credit: the name to show in the end credits; empty when the licence needs none.
+    """
+
+    path: str
+    source_url: str
+    licence: str
+    credit: str
+
+
+@dataclass(frozen=True)
+class FootageClip:
+    """A real place or thing, shown with licensed footage instead of AI video."""
+
+    id: ClipId
+    planned_sec: int
+    visual_ja: str
+    visual_en: str
+    footage: Footage | None = None
+
+
+Clip = AiClip | FigureClip | FootageClip
 
 
 @dataclass(frozen=True)
@@ -165,6 +189,7 @@ class Settings:
     voice: str | None = None
     resolution: str = "1080p"
     pause_sec: float = 0.6
+    narrated: bool = True  # False: music and on-screen text only, no voice
 
 
 @dataclass(frozen=True)

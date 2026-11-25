@@ -14,6 +14,7 @@ In `renders/`, the video with the highest version number (v1, v2…).
    - number overlays and charts
    - the visual description (both languages)
    - clip lengths, and whether a clip is AI footage or an HTML figure
+   - a clip that should show a real place or thing with a licensed photo or video: start its Japanese visual description with 【実写】, and name the source and its terms in a change request
 2. **Ask in `CHANGE_REQUESTS.md`** (the producer applies it with the plugin)
    - the look of the whole film
    - a shot's image or motion prompt
@@ -25,6 +26,7 @@ In `renders/`, the video with the highest version number (v1, v2…).
 
 - An AI clip is 3–15 whole seconds. A figure stays at least 5 seconds. A cut's clips add up to the cut's length.
 - Narration runs at most 5 Japanese characters per second.
+- On a figure card, on-screen text split with 「／」 appears one line at a time.
 - One number per cut, always with a national value or rank beside it.
 - Don't change a clip's id (such as `3-2-1`). Give a new clip a new id.
 

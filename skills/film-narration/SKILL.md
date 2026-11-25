@@ -7,6 +7,8 @@ description: Choose a narration voice, voice every line with Google Cloud Text-t
 
 Cheap step: the whole film's narration costs a few cents. Output: `audio/<cut id>.wav`, one per cut, added to the animatic. Each cut grows if its line needs more time than planned (audio length + a short pause).
 
+A film with no narration (music and on-screen text only) skips this step: run `set narrated off`. The animatic then drops the voice, the subtitles and the music ducking, and the narration lines stay in the storyboard only as a guide to the flow.
+
 ## 1. Choose a voice
 
 Make the same short passage in a few voices and let the user listen. Pick a passage from the film with a quiet line and a number in it:

@@ -41,6 +41,6 @@ Each run rebuilds the animatic, so the key frames appear in their slots. Run `co
 ## Rules
 
 - Never ask the model for text, numbers, maps or logos: those are HTML.
-- Keep real places generic. Feed the model only the user's own key frames or licensed images.
+- Keep real places generic. Photos, screenshots and video frames may be given to the model as references; the key frame is the model's own image, not a copy.
 
 Then go to `film-animatic`.
