@@ -22,7 +22,7 @@ Pick 2–3 clips with different motion (for example a slow push in, water, peopl
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" clip 1-1-1 1-2-1
 ```
 
-Draft at 720p (or 360p to save money); make the final takes at 1080p once the edit is locked. Watch the clips with the user. Fix one shot by rewording its motion prompt (`prompt <clip> --motion "..."`) and making it again; fix every shot by changing the look (`film-style`).
+Make every take at 720p (the default and the model's native size): an approved take is the final take. Use 360p (`--resolution 360p`) only for a quick motion test you will throw away, because asking again at another resolution makes a different clip, not the same one sharper. For a 1080p film, upscale the approved 720p takes; don't regenerate them. Watch the clips with the user. Fix one shot by rewording its motion prompt (`prompt <clip> --motion "..."`) and making it again; fix every shot by changing the look (`film-style`).
 
 ## 2. The rest, in batches by part
 
