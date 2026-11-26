@@ -39,3 +39,19 @@ class FakeImages:
         self.prompts.append(prompt)
         self.references.append(reference)
         return PNG_1PX
+
+
+class FakeVideos:
+    """Records each call as (prompt, model, key frame, seconds, resolution)."""
+
+    def __init__(self, fail: set[str] | None = None) -> None:
+        self.calls: list[tuple[str, str, Path, int, str]] = []
+        self.fail = fail or set()
+
+    def __call__(
+        self, prompt: str, model: str, keyframe: Path, seconds: int, resolution: str
+    ) -> bytes:
+        if keyframe.parent.name in self.fail:
+            raise RuntimeError("blocked")
+        self.calls.append((prompt, model, keyframe, seconds, resolution))
+        return b"\x00\x00\x00\x18ftypmp42"

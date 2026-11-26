@@ -14,6 +14,7 @@ from typing import Any
 
 from filmkit.animatic import ReferenceMusicInFinal, build_animatic
 from filmkit.checks import check_film
+from filmkit.clips import NoKeyframe, VideoGen, choose_take, estimate_clips, make_clips
 from filmkit.costs import read_ledger, total_usd
 from filmkit.figures import built_figures
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
@@ -62,6 +63,12 @@ def image_engine() -> ImageGen:
     return generate_image
 
 
+def video_engine() -> VideoGen:
+    from filmkit.google_api import generate_video
+
+    return generate_video
+
+
 def audio_seconds(path: Path) -> float:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
@@ -107,6 +114,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     kf.add_argument("--missing", action="store_true", help="every AI clip without a key frame")
     kf.add_argument("--estimate", action="store_true", help="show count and cost, make nothing")
     kf.add_argument("--workers", type=int, default=3, help="images made at the same time")
+    cl = sub.add_parser("clip", help="make video takes from key frames (Gemini Omni)")
+    cl.add_argument("clips", nargs="*", help="clip ids, e.g. 1-4-1 3-2-1")
+    cl.add_argument("--part", type=int, help="every AI clip in this part")
+    cl.add_argument("--missing", action="store_true", help="every AI clip without a take")
+    cl.add_argument("--resolution", default="720p", choices=["360p", "720p", "1080p", "4k"])
+    cl.add_argument("--estimate", action="store_true", help="show count and cost, make nothing")
+    cl.add_argument("--workers", type=int, default=3, help="clips made at the same time")
+    ch = sub.add_parser("choose", help="mark which take of a clip the film uses")
+    ch.add_argument("clip")
+    ch.add_argument("take", help="e.g. take-002")
     mus = sub.add_parser("music", help="add, list or clear music cues")
     msub = mus.add_subparsers(dest="music_command", required=True)
     madd = msub.add_parser("add", help="copy a track into the film folder and place it")
@@ -171,6 +188,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _keyframe(
             workspace, args.clips, args.part, args.missing, args.estimate, args.workers
         )
+    if args.command == "clip":
+        return _clip(
+            workspace,
+            args.clips,
+            args.part,
+            args.missing,
+            args.resolution,
+            args.estimate,
+            args.workers,
+        )
+    if args.command == "choose":
+        return _choose(workspace, args.clip, args.take)
     if args.command == "music":
         if args.music_command == "add":
             return _music_add(workspace, args)
@@ -441,6 +470,71 @@ def _keyframe(
     print("Rebuilt the animatic (index.html).")
     _cost(workspace)
     return 1 if failed else 0
+
+
+def _clip(
+    workspace: Path,
+    ids: list[str],
+    part: int | None,
+    missing: bool,
+    resolution: str,
+    estimate: bool,
+    workers: int,
+) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    if not ids and part is None and not missing:
+        print("Choose clips: ids (e.g. 1-4-1 3-2-1), --part N, or --missing.")
+        return 1
+    try:
+        chosen = select_clips(film, ids=ids, part=part)
+    except ValueError as e:
+        print(f"Can't make clips: {e}")
+        return 1
+    if missing:
+        has_take = {k.id for k in film.ai_clips() if k.takes}
+        chosen = tuple(i for i in chosen if i not in has_take)
+    count, seconds, usd = estimate_clips(film, chosen, resolution)
+    print(f"{count} clips, {seconds} s at {resolution}, about ${usd:.2f}: {' '.join(chosen)}")
+    if estimate or not chosen:
+        return 0
+    try:
+        film, failed = make_clips(workspace, film, chosen, video_engine(), resolution, workers)
+    except NoKeyframe as e:
+        print(f"Can't make clips: {e}")
+        return 1
+    save_film(workspace, film)
+    for clip_id, error in failed.items():
+        print(f"  failed {clip_id}: {error}")
+    print(f"Made {count - len(failed)} of {count}.")
+    _rebuild_animatic(workspace, film)
+    _cost(workspace)
+    return 1 if failed else 0
+
+
+def _choose(workspace: Path, clip_id: str, take_id: str) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    try:
+        film = choose_take(film, clip_id, take_id)
+    except ValueError as e:
+        print(f"Can't choose: {e}")
+        return 1
+    save_film(workspace, film)
+    print(f"{clip_id} uses {take_id}.")
+    _rebuild_animatic(workspace, film)
+    return 0
+
+
+def _rebuild_animatic(workspace: Path, film: Film) -> None:
+    (workspace / "index.html").write_text(
+        build_animatic(film, draft=True, figures=built_figures(workspace)), "utf-8"
+    )
+    print("Rebuilt the animatic (index.html).")
 
 
 def _music_add(workspace: Path, args: argparse.Namespace) -> int:

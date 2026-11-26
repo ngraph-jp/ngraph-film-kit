@@ -20,8 +20,10 @@ TTS_USD_PER_CHAR = {
     "Standard": 4 / 1_000_000,
 }
 IMAGE_USD_PER_IMAGE = {"gemini-nano-banana-2.1": {"1K": 0.0336, "2K": 0.0504, "4K": 0.113}}
+_OMNI_FLASH = {"360p": 0.023, "720p": 0.070, "1080p": 0.104, "4k": 0.209}
 VIDEO_USD_PER_SEC = {
-    "gemini-omni-1.2-flash": {"360p": 0.023, "720p": 0.070, "1080p": 0.104, "4k": 0.209}
+    "gemini-omni-1.2-flash": _OMNI_FLASH,
+    "gemini-omni-flash-preview": _OMNI_FLASH,  # the name the Gemini API serves it under (2026-11)
 }
 
 

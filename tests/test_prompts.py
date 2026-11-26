@@ -30,5 +30,12 @@ def test_image_prompt_falls_back_to_the_storyboard_visual() -> None:
 
 def test_motion_prompt_keeps_the_look_and_the_avoid_list() -> None:
     assert compose_motion_prompt(STYLE, _clip(motion="Slow push in.")) == (
-        "Slow push in. Keep the look: Cinematic documentary still, winter. no text, no logos."
+        "One continuous shot from the first frame to the last, with no cuts. Slow push in. "
+        "Keep the look: Cinematic documentary still, winter. no text, no logos."
+    )
+
+
+def test_motion_prompt_asks_for_a_single_shot_even_without_a_motion() -> None:
+    assert compose_motion_prompt(STYLE, _clip()).startswith(
+        "One continuous shot from the first frame to the last, with no cuts."
     )

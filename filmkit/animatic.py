@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from html import escape
 
+from filmkit.clips import head_trim
 from filmkit.figures import figure_path
 from filmkit.footage import is_video
 from filmkit.model import (
@@ -226,7 +227,8 @@ def _slot(slot: Slot, cut: Cut) -> str:
         if take is not None:
             return (
                 f'<video id="{sid}" class="clip slot" src="{escape(take.path)}" {timing} '
-                f'data-media-start="0" muted playsinline></video>'
+                f'data-media-start="{_n(head_trim(take.duration_s, slot.duration))}" '
+                f"muted playsinline></video>"
             )
         if clip.keyframe is not None:
             return f'<img id="{sid}" class="clip slot" src="{escape(clip.keyframe.path)}" {timing} alt="" />'
