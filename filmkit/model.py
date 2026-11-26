@@ -190,6 +190,7 @@ class Settings:
     resolution: str = "1080p"
     pause_sec: float = 0.6
     narrated: bool = True  # False: music and on-screen text only, no voice
+    references_dir: str | None = None  # reference images folder, relative to the workspace
 
 
 @dataclass(frozen=True)

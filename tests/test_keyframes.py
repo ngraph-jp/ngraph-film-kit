@@ -6,7 +6,13 @@ import pytest
 
 from filmkit.costs import read_ledger
 from filmkit.import_storyboard import import_storyboard
-from filmkit.keyframes import NoStyle, estimate_keyframes, make_keyframes, select_clips
+from filmkit.keyframes import (
+    REFERENCE_NOTE,
+    NoStyle,
+    estimate_keyframes,
+    make_keyframes,
+    select_clips,
+)
 from filmkit.model import AiClip, ClipId, Film, Style
 from tests.fakes import FakeImages
 
@@ -85,10 +91,10 @@ def test_estimate(storyboard_raw: dict[str, Any]) -> None:
 def test_one_failure_keeps_the_others(tmp_path: Path, storyboard_raw: dict[str, Any]) -> None:
     images = FakeImages()
 
-    def flaky(prompt: str, model: str) -> bytes:
+    def flaky(prompt: str, model: str, reference: Path | None = None) -> bytes:
         if "Hands" in prompt:
             raise RuntimeError("blocked by safety filter")
-        return images(prompt, model)
+        return images(prompt, model, reference)
 
     film, failed = make_keyframes(
         tmp_path, _film(storyboard_raw), (ClipId("1-1-1"), ClipId("1-2-1")), flaky
@@ -98,3 +104,31 @@ def test_one_failure_keeps_the_others(tmp_path: Path, storyboard_raw: dict[str, 
     assert _clip(film, "1-1-1").keyframe is not None
     assert _clip(film, "1-2-1").keyframe is None
     assert [e.subject for e in read_ledger(tmp_path)] == ["1-1-1"]
+
+
+def test_main_reference_goes_to_the_model(tmp_path: Path, storyboard_raw: dict[str, Any]) -> None:
+    refs = tmp_path / "refs"
+    (refs / "1-1-1_雪").mkdir(parents=True)
+    (refs / "1-1-1_雪" / "a.jpg").write_bytes(b"x")
+    (refs / "1-1-1_雪" / "★b.jpg").write_bytes(b"x")
+    images = FakeImages()
+
+    make_keyframes(
+        tmp_path / "ws", _film(storyboard_raw), (ClipId("1-1-1"),), images, references=refs
+    )
+
+    assert images.references == [refs / "1-1-1_雪" / "★b.jpg"]
+    assert REFERENCE_NOTE in images.prompts[0]
+
+
+def test_clip_without_references_gets_the_plain_prompt(
+    tmp_path: Path, storyboard_raw: dict[str, Any]
+) -> None:
+    images = FakeImages()
+
+    make_keyframes(
+        tmp_path, _film(storyboard_raw), (ClipId("1-1-1"),), images, references=tmp_path / "none"
+    )
+
+    assert images.references == [None]
+    assert REFERENCE_NOTE not in images.prompts[0]

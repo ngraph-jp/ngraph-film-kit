@@ -18,13 +18,14 @@ from filmkit.costs import read_ledger, total_usd
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
-from filmkit.model import AiClip, ClipId, Footage, Gate, MusicCue, MusicUse, Style
+from filmkit.model import AiClip, ClipId, Film, Footage, Gate, MusicCue, MusicUse, Style
 from filmkit.music import cue_length
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
 from filmkit.review_kit import FILE_NAMES, review_kit_files
 from filmkit.status import next_step
 from filmkit.store import FILM_FILE, load_film, save_film
+from filmkit.storyboard_page import PAGE_NAMES, build_storyboard_page
 from filmkit.timeline import film_length
 
 
@@ -44,6 +45,7 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "resolution": str,
     "pause_sec": float,
     "narrated": parse_switch,
+    "references_dir": str,
 }
 
 
@@ -136,6 +138,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     fset.add_argument("--licence", required=True, help="e.g. 'CC BY 4.0' or '写真AC'")
     fset.add_argument("--credit", default="", help="name for the end credits, if the licence asks")
     fsub.add_parser("list", help="show real-footage clips and the credits they need")
+    sbp = sub.add_parser(
+        "storyboard-page",
+        help="write a storyboard page with each clip's images (open in a browser)",
+    )
+    sbp.add_argument("--lang", choices=sorted(PAGE_NAMES), default="en")
     rk = sub.add_parser("review-kit", help="write the director's guide and change list")
     rk.add_argument("--lang", choices=sorted(FILE_NAMES), default="en")
     args = parser.parse_args(argv)
@@ -147,6 +154,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _import(workspace, args.source)
     if args.command == "check":
         return _check(workspace)
+    if args.command == "storyboard-page":
+        return _storyboard_page(workspace, args.lang)
     if args.command == "set":
         return _set(workspace, args.key, args.value)
     if args.command == "narrate":
@@ -410,7 +419,14 @@ def _keyframe(
     if estimate or not chosen:
         return 0
     try:
-        film, failed = make_keyframes(workspace, film, chosen, image_engine(), workers=workers)
+        film, failed = make_keyframes(
+            workspace,
+            film,
+            chosen,
+            image_engine(),
+            workers=workers,
+            references=_refs_root(workspace, film),
+        )
     except NoStyle as e:
         print(f"Can't make key frames: {e}")
         return 1
@@ -481,7 +497,7 @@ def _review_kit(workspace: Path, lang: str) -> int:
     if film is None:
         print(f"No {FILM_FILE} in {workspace}.")
         return 1
-    files = review_kit_files(lang, film.title, film.storyboard_source)
+    files = review_kit_files(lang, film.title, film.storyboard_source, film.settings.references_dir)
     guide, changes = FILE_NAMES[lang]["guide"], FILE_NAMES[lang]["changes"]
     (workspace / guide).write_text(files[guide], "utf-8")
     print(f"wrote: {workspace / guide}")
@@ -527,3 +543,22 @@ def _footage_list(workspace: Path) -> int:
         for line in lines:
             print(f"  {line}")
     return 0
+
+
+def _storyboard_page(workspace: Path, lang: str) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    refs = _refs_root(workspace, film)
+    if film.settings.references_dir and refs is None:
+        print(f"Reference folder not found: {film.settings.references_dir}")
+    page = workspace / PAGE_NAMES[lang]
+    page.write_text(build_storyboard_page(film, workspace, refs, lang), "utf-8")
+    print(f"Wrote {page}. Open it in a browser.")
+    return 0
+
+
+def _refs_root(workspace: Path, film: Film) -> Path | None:
+    folder = film.settings.references_dir
+    return workspace / folder if folder and (workspace / folder).is_dir() else None

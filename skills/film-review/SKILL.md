@@ -20,7 +20,8 @@ The director owns the content; the producer (the user running this plugin) owns 
    ```
 
    It writes the guide (always refreshed) and the change list (created once, never overwritten). Japanese: `監督向け_修正の手順.md`, `修正依頼.md`. English: `DIRECTOR_GUIDE.md`, `CHANGE_REQUESTS.md`.
-3. Tell the user which video to send and that the director's agent should read the guide first.
+3. To show the storyboard with each clip's images, write the storyboard page (free, read-only, rerun any time): `storyboard-page --lang ja` writes `絵コンテ_画像付き.html` (English: `storyboard.html`).
+4. Tell the user which video to send and that the director's agent should read the guide first.
 
 ## 2. Apply the director's changes
 

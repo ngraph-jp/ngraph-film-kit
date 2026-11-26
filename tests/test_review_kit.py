@@ -48,3 +48,12 @@ def test_kit_refreshes_the_guide(ws: Path) -> None:
     main(["--workspace", str(ws), "review-kit", "--lang", "ja"])
 
     assert "触らない" in (ws / "監督向け_修正の手順.md").read_text("utf-8")
+
+
+def test_guide_names_the_reference_folder_and_the_star_rule(ws: Path) -> None:
+    main(["--workspace", str(ws), "set", "references_dir", "../refs"])
+
+    assert main(["--workspace", str(ws), "review-kit", "--lang", "ja"]) == 0
+
+    guide = (ws / "監督向け_修正の手順.md").read_text("utf-8")
+    assert "../refs" in guide and "★" in guide and "絵コンテ_画像付き.html" in guide

@@ -1,5 +1,6 @@
 import io
 import wave
+from pathlib import Path
 
 
 def make_wav(seconds: float, rate: int = 24000) -> bytes:
@@ -32,7 +33,9 @@ PNG_1PX = bytes.fromhex(
 class FakeImages:
     def __init__(self) -> None:
         self.prompts: list[str] = []
+        self.references: list[Path | None] = []
 
-    def __call__(self, prompt: str, model: str) -> bytes:
+    def __call__(self, prompt: str, model: str, reference: Path | None = None) -> bytes:
         self.prompts.append(prompt)
+        self.references.append(reference)
         return PNG_1PX

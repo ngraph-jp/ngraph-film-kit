@@ -6,6 +6,15 @@ Write what you want changed in one of two places below. Don't edit any other fil
 
 In `renders/`, the video with the highest version number (v1, v2…).
 
+To see the storyboard next to its images, open `storyboard.html` in the film folder in a browser (the producer rebuilds it with `filmkit storyboard-page`).
+
+## Adding reference images
+
+`{{references}}` has one folder per clip, named starting with the clip id (for example `5-14-1_aerial`). Either side just puts images in it.
+- Start the file name of the image you most want used with ★ (for example `★rice-fields.jpg`). Without one, the first image by name is used.
+- The ★ image goes to the AI as a reference when the key frame is made.
+- Showing a real photo as-is is separate: start the clip's Japanese visual description with 【実写】.
+
 ## Where to write
 
 1. **Edit the storyboard file directly** (`{{storyboard}}`)

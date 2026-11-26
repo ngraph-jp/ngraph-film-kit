@@ -11,11 +11,17 @@ from pathlib import Path
 from filmkit.costs import image_cost, log_cost
 from filmkit.model import AiClip, ClipId, Film, Keyframe, Style
 from filmkit.prompts import compose_image_prompt
+from filmkit.references import main_reference
 
 IMAGE_SIZE = "2K"
 
-ImageGen = Callable[[str, str], bytes]
-"""(prompt, model) -> image bytes (PNG or JPEG)."""
+ImageGen = Callable[[str, str, Path | None], bytes]
+"""(prompt, model, reference image or None) -> image bytes (PNG or JPEG)."""
+
+REFERENCE_NOTE = (
+    "The attached photo is a reference for the place, subject and composition only. "
+    "Make a new image in the look described above; don't copy any text, logos or faces from it."
+)
 
 
 class NoStyle(RuntimeError):
@@ -52,19 +58,25 @@ def make_keyframes(
     clip_ids: tuple[ClipId, ...],
     generate: ImageGen,
     workers: int = 3,
+    references: Path | None = None,
 ) -> tuple[Film, dict[ClipId, str]]:
     """Makes a new key frame for each clip and uses it; earlier key frames stay on disk.
 
+    A clip's main reference image, if its folder under `references` has one, goes with its prompt.
     A failed clip doesn't stop the others: it is returned with its error message.
     """
     style = _require_style(film)
     model = film.settings.image_model
     clips = {k.id: k for k in film.ai_clips()}
-    prompts = {i: compose_image_prompt(style, clips[i]) for i in clip_ids}
+    refs = {i: main_reference(references, i) if references else None for i in clip_ids}
+    prompts = {
+        i: compose_image_prompt(style, clips[i]) + (f" {REFERENCE_NOTE}" if refs[i] else "")
+        for i in clip_ids
+    }
 
     def attempt(clip_id: ClipId) -> bytes | Exception:
         try:
-            return generate(prompts[clip_id], model)
+            return generate(prompts[clip_id], model, refs[clip_id])
         except Exception as e:
             return e
 

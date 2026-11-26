@@ -9,6 +9,8 @@ Cheap step: about $0.05 per image (2K, 16:9). Output: `clips/<clip id>/keyframe-
 
 Needs the `GEMINI_API_KEY` environment variable (see the Google Cloud setup guide).
 
+Reference images: if the film has a reference folder (`set references_dir <folder>`, one subfolder per clip named after its id), each clip's main reference (file name starting with ★, else the first by name) goes to the model with its prompt. Anyone on the film can add images there; nothing else needs updating.
+
 ## 1. Test the look first
 
 Before making every key frame, make 2–3 that are hard and different from each other (for example water, fire, a crowd of objects). Show the estimate and ask before running:

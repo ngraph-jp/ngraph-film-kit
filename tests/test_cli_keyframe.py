@@ -45,3 +45,18 @@ def test_keyframe_test_batch_then_animatic_shows_them(
 
 def test_keyframe_needs_a_selection(ws: Path) -> None:
     assert cli.main(["--workspace", str(ws), "keyframe"]) == 1
+
+
+def test_keyframe_uses_the_reference_folder_setting(
+    ws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refs = tmp_path / "refs" / "1-1-1_snow"
+    refs.mkdir(parents=True)
+    (refs / "★main.jpg").write_bytes(b"x")
+    images = FakeImages()
+    monkeypatch.setattr(cli, "image_engine", lambda: images)
+    cli.main(["--workspace", str(ws), "set", "references_dir", "refs"])
+
+    assert cli.main(["--workspace", str(ws), "keyframe", "1-1-1"]) == 0
+
+    assert images.references == [refs / "★main.jpg"]

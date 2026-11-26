@@ -69,6 +69,7 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "resolution": s.resolution,
             "pause_sec": s.pause_sec,
             "narrated": s.narrated,
+            "references_dir": s.references_dir,
         },
         "storyboard_source": film.storyboard_source,
         "approvals": sorted(g.value for g in film.approvals),

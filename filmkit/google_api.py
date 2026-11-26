@@ -9,6 +9,7 @@ key allows it, and falls back to Application Default Credentials otherwise.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 API_KEY_ENV = "GEMINI_API_KEY"
 
@@ -44,17 +45,29 @@ def synthesize(text: str, voice: str) -> bytes:
     return response.audio_content
 
 
-def generate_image(prompt: str, model: str) -> bytes:
-    """One 16:9 still at 2K through the Interactions API."""
+def generate_image(prompt: str, model: str, reference: Path | None = None) -> bytes:
+    """One 16:9 still at 2K through the Interactions API, optionally guided by a reference image."""
     import base64
+    import mimetypes
 
     from google import genai
     from google.genai.interactions import Interaction
 
+    content: str | list[dict[str, str]] = prompt
+    if reference is not None:
+        mime = mimetypes.guess_type(reference.name)[0] or "image/jpeg"
+        content = [
+            {"type": "text", "text": prompt},
+            {
+                "type": "image",
+                "data": base64.b64encode(reference.read_bytes()).decode("ascii"),
+                "mime_type": mime,
+            },
+        ]
     client = genai.Client(api_key=api_key())
     interaction = client.interactions.create(
         model=model,
-        input=prompt,
+        input=content,
         response_format={"type": "image", "aspect_ratio": "16:9", "image_size": "2K"},
     )
     if not isinstance(interaction, Interaction):

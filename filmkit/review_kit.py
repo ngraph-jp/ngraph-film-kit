@@ -10,9 +10,15 @@ FILE_NAMES = {
 }
 
 
-def review_kit_files(lang: str, title: str, storyboard: str | None) -> dict[str, str]:
+def review_kit_files(
+    lang: str, title: str, storyboard: str | None, references: str | None = None
+) -> dict[str, str]:
     names = FILE_NAMES[lang]
-    values = {"{{title}}": title, "{{storyboard}}": storyboard or "(the storyboard JSON)"}
+    values = {
+        "{{title}}": title,
+        "{{storyboard}}": storyboard or "(the storyboard JSON)",
+        "{{references}}": references or "(the reference image folder)",
+    }
     files: dict[str, str] = {}
     for kind, name in names.items():
         text = (
