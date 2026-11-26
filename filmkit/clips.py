@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -67,11 +68,14 @@ def make_clips(
     generate: VideoGen,
     resolution: str,
     workers: int = 3,
+    on_take: Callable[[Film], None] | None = None,
 ) -> tuple[Film, dict[ClipId, str]]:
     """Makes one new take per clip from its key frame; earlier takes stay.
 
     A clip's first take becomes the one used; later ones wait for `choose`. Each call that returns
-    a video is logged in costs.jsonl as it lands. A failed clip doesn't stop the others.
+    a video is logged in costs.jsonl as it lands, and the film with that take added is handed to
+    on_take (the CLI saves it), so a batch cut short keeps every take that finished. A failed clip
+    doesn't stop the others.
     """
     clips = {k.id: k for k in film.ai_clips()}
     missing = [i for i in clip_ids if clips[i].keyframe is None]
@@ -81,6 +85,8 @@ def make_clips(
         raise NoKeyframe("set the film's style first (film-style)")
     style = film.style
     model = film.settings.video_model
+    lock = threading.Lock()
+    current = [film]
 
     def attempt(clip_id: ClipId) -> Take | str:
         clip = clips[clip_id]
@@ -97,21 +103,27 @@ def make_clips(
         usd = video_cost(model, resolution, seconds)
         log_cost(workspace, "clips", model, clip_id, seconds, "seconds", usd)
         created = datetime.now().astimezone().isoformat(timespec="seconds")
-        return Take(TakeId(Path(rel).stem), rel, prompt, model, resolution, seconds, usd, created)
+        take = Take(TakeId(Path(rel).stem), rel, prompt, model, resolution, seconds, usd, created)
+        with lock:
+            current[0] = add_take(current[0], clip_id, take)
+            if on_take is not None:
+                on_take(current[0])
+        return take
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         results = dict(zip(clip_ids, pool.map(attempt, clip_ids), strict=True))
 
-    new = {i: r for i, r in results.items() if isinstance(r, Take)}
     failed = {i: r for i, r in results.items() if isinstance(r, str)}
+    return current[0], failed
 
+
+def add_take(film: Film, clip_id: ClipId, take: Take) -> Film:
     def update(clip: AiClip) -> AiClip:
-        take = new.get(clip.id)
-        if take is None:
+        if clip.id != clip_id:
             return clip
         return dataclasses.replace(clip, takes=(*clip.takes, take), chosen=clip.chosen or take.id)
 
-    return _map_ai(film, update), failed
+    return _map_ai(film, update)
 
 
 def choose_take(film: Film, clip_id: str, take_id: str) -> Film:

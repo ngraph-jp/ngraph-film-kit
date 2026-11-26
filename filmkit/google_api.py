@@ -13,6 +13,11 @@ from pathlib import Path
 
 API_KEY_ENV = "GEMINI_API_KEY"
 
+# Each call blocks until its result is ready. A connection the server drops without answering
+# would otherwise hang the call forever, so give up after this long and report it as failed.
+IMAGE_TIMEOUT_SEC = 300
+VIDEO_TIMEOUT_SEC = 900
+
 
 class MissingApiKey(RuntimeError):
     pass
@@ -69,6 +74,7 @@ def generate_image(prompt: str, model: str, reference: Path | None = None) -> by
         model=model,
         input=content,
         response_format={"type": "image", "aspect_ratio": "16:9", "image_size": "2K"},
+        timeout=IMAGE_TIMEOUT_SEC,
     )
     if not isinstance(interaction, Interaction):
         raise RuntimeError("expected a single response, got a stream")
@@ -107,6 +113,7 @@ def generate_video(prompt: str, model: str, keyframe: Path, seconds: int, resolu
             "resolution": resolution,
             "duration": f"{seconds}s",
         },
+        timeout=VIDEO_TIMEOUT_SEC,
     )
     if not isinstance(interaction, Interaction):
         raise RuntimeError("expected a single response, got a stream")

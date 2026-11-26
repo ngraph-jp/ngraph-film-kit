@@ -518,7 +518,15 @@ def _clip(
     if estimate or not chosen:
         return 0
     try:
-        film, failed = make_clips(workspace, film, chosen, video_engine(), resolution, workers)
+        film, failed = make_clips(
+            workspace,
+            film,
+            chosen,
+            video_engine(),
+            resolution,
+            workers,
+            on_take=lambda f: save_film(workspace, f),
+        )
     except NoKeyframe as e:
         print(f"Can't make clips: {e}")
         return 1

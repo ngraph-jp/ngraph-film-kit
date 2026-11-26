@@ -183,3 +183,39 @@ def test_the_preview_model_is_priced_like_omni_flash() -> None:
     from filmkit.costs import video_cost
 
     assert video_cost("gemini-omni-flash-preview", "720p", 10) == 0.7
+
+
+def test_each_take_is_handed_on_as_it_lands(film: Film, tmp_path: Path) -> None:
+    saved: list[Film] = []
+
+    make_clips(
+        tmp_path,
+        film,
+        (ClipId("1-1-1"), ClipId("1-2-2")),
+        FakeVideos(fail={"1-2-2"}),
+        "720p",
+        on_take=saved.append,
+    )
+
+    assert len(saved) == 1
+    assert [t.id for t in _clip(saved[0], "1-1-1").takes] == ["take-001"]
+
+
+def test_cli_keeps_finished_takes_when_a_batch_is_cut_short(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cli.main(["--workspace", str(ws), "keyframe", "1-2-2"])
+    videos = FakeVideos()
+
+    def generate(prompt: str, model: str, keyframe: Path, seconds: int, res: str) -> bytes:
+        if "1-2-2" in str(keyframe):
+            raise KeyboardInterrupt  # the batch is stopped while this clip is still running
+        return videos(prompt, model, keyframe, seconds, res)
+
+    monkeypatch.setattr(cli, "video_engine", lambda: generate)
+
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["--workspace", str(ws), "clip", "1-1-1", "1-2-2", "--workers", "1"])
+
+    film = load_film(ws)
+    assert film is not None and [t.id for t in _clip(film, "1-1-1").takes] == ["take-001"]
