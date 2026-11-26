@@ -147,3 +147,27 @@ def test_many_title_lines_use_a_smaller_size(storyboard_raw: dict[str, Any]) -> 
     html = build_animatic(dataclasses.replace(film, cuts=(*film.cuts[:2], cut)), draft=True)
 
     assert 'class="clip ost on-washi title many"' in html
+
+
+def _rule(html: str, selector: str) -> str:
+    m = re.search(re.escape(selector) + r" \{([^}]*)\}", html)
+    assert m, selector
+    return m.group(1)
+
+
+def test_on_screen_text_has_a_soft_backing_so_it_reads_on_light_images(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    html = build_animatic(_film(storyboard_raw), draft=False)
+
+    assert "radial-gradient" in _rule(html, ".ost p")
+    assert "background: none" in _rule(html, ".ost.on-washi p")
+
+
+def test_name_tags_have_a_backing_so_they_read_on_bright_footage(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    html = build_animatic(_film(storyboard_raw), draft=False)
+
+    alpha = re.search(r"background: rgba\([^)]*, ([\d.]+)\)", _rule(html, ".tag span"))
+    assert alpha and float(alpha.group(1)) >= 0.7

@@ -73,14 +73,16 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .ov-note { font-size: 30px; margin-top: 14px; opacity: 0.75; }
 .ost { z-index: 11; display: flex; align-items: center; justify-content: center; }
 .ost p { font-family: var(--display); font-size: 72px; color: var(--washi); max-width: 1500px;
-  text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); }
-.ost.on-washi p { color: var(--ink); text-shadow: none; }
+  text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); padding: 48px 120px;
+  background: radial-gradient(ellipse at center, rgba(20, 22, 26, 0.55) 0%, rgba(20, 22, 26, 0.35) 55%,
+  rgba(20, 22, 26, 0) 75%); }
+.ost.on-washi p { color: var(--ink); text-shadow: none; background: none; }
 .ost.title p { font-size: 132px; line-height: 1.35; }
 .ost.title p span { display: block; }
 .ost.title.many p { font-size: 84px; }
 .tag { z-index: 11; }
 .tag span { position: absolute; right: 144px; bottom: 140px; font-size: 34px; color: var(--washi);
-  border-left: 6px solid var(--amber); padding: 6px 0 6px 18px; background: rgba(27, 27, 27, 0.5); }
+  border-left: 6px solid var(--amber); padding: 6px 18px; background: rgba(27, 27, 27, 0.72); }
 .group { z-index: 12; }
 .group span { position: absolute; left: 144px; top: 96px; font-size: 30px; color: var(--washi);
   letter-spacing: 0.15em; border-left: 6px solid var(--amber); padding: 8px 18px;
