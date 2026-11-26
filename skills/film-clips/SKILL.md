@@ -11,7 +11,7 @@ Needs the `GEMINI_API_KEY` environment variable (see the Google Cloud setup guid
 
 ## Handles: every take is longer than its cut
 
-Every take has a **1-second handle at the start and at the end** (a 6 s clip is made as 8 s), so a cut can be lengthened a little or its in and out points moved in the edit without making the clip again. The animatic skips the start handle. Omni makes 3–15 s, so a 14 s clip gets half a second at each end, and a 15 s clip none. Mention this when you show the estimate.
+Every take has a **1-second handle at the start and at the end** (a 6 s clip is made as 8 s), so a cut can be lengthened a little or its in and out points moved in the edit without making the clip again. The animatic skips the start handle. Omni makes 3–15 s, so a 14 s clip gets half a second at each end, a 15 s clip none, and a 2 s clip (the shortest a cut may hold) is made as 4 s. Mention this when you show the estimate.
 
 ## 1. Test 2–3 clips first
 

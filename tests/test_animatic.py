@@ -165,6 +165,17 @@ def test_on_screen_text_has_a_soft_backing_so_it_reads_on_light_images(
     assert "background: none" in _rule(html, ".ost.on-washi p")
 
 
+def test_the_text_backing_stays_dark_out_to_the_ends_of_the_line(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    # 5-17 in v9: the first character sat where the backing had faded, over a white menu card
+    html = build_animatic(_film(storyboard_raw), draft=False)
+
+    stops = re.findall(r"rgba\([^)]*, ([\d.]+)\) (\d+)%", _rule(html, ".ost p"))
+    dark = [int(at) for alpha, at in stops if float(alpha) >= 0.65]
+    assert dark and max(dark) >= 70
+
+
 def test_name_tags_have_a_backing_so_they_read_on_bright_footage(
     storyboard_raw: dict[str, Any],
 ) -> None:

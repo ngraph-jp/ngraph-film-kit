@@ -73,8 +73,8 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .ov-note { font-size: 30px; margin-top: 14px; opacity: 0.75; }
 .ost { z-index: 11; display: flex; align-items: center; justify-content: center; }
 .ost p { font-family: var(--display); font-size: 72px; color: var(--washi); max-width: 1760px;
-  text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); padding: 56px 96px;
-  background: radial-gradient(ellipse closest-side, rgba(20, 22, 26, 0.72) 0%, rgba(20, 22, 26, 0.55) 60%,
+  text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); padding: 64px 168px;
+  background: radial-gradient(ellipse closest-side, rgba(20, 22, 26, 0.78) 0%, rgba(20, 22, 26, 0.7) 72%,
   rgba(20, 22, 26, 0) 100%); }
 .ost.on-washi p { color: var(--ink); text-shadow: none; background: none; }
 .ost.title p { font-size: 132px; line-height: 1.35; }

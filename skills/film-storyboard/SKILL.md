@@ -21,7 +21,7 @@ If the user has storyboard JSON (a `cuts` list, each cut with `id`, `scene`, `se
 
 ## From a written storyboard
 
-If the storyboard is a document or a conversation, write the storyboard JSON with the user cut by cut, then import it. Each cut follows one narration sentence. An AI clip is 3–15 whole seconds; split a longer cut into several clips.
+If the storyboard is a document or a conversation, write the storyboard JSON with the user cut by cut, then import it. Each cut follows one narration sentence. An AI clip is 2–15 whole seconds; split a longer cut into several clips.
 
 ## Check
 

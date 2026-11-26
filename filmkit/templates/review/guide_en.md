@@ -34,7 +34,7 @@ To see the storyboard next to its images, open `storyboard.html` in the film fol
 
 ## Rules when editing the storyboard
 
-- An AI clip is 3–15 whole seconds. A figure stays at least 5 seconds. A cut's clips add up to the cut's length.
+- An AI clip is 2–15 whole seconds. A figure stays at least 5 seconds. A cut's clips add up to the cut's length.
 - Narration runs at most 5 Japanese characters per second.
 - On a figure card, on-screen text split with 「／」 appears one line at a time.
 - One number per cut, always with a national value or rank beside it.
