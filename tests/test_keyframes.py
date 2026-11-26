@@ -7,7 +7,7 @@ import pytest
 from filmkit.costs import read_ledger
 from filmkit.import_storyboard import import_storyboard
 from filmkit.keyframes import (
-    REFERENCE_NOTE,
+    BASE_NOTE,
     NoStyle,
     estimate_keyframes,
     make_keyframes,
@@ -118,7 +118,7 @@ def test_main_reference_goes_to_the_model(tmp_path: Path, storyboard_raw: dict[s
     )
 
     assert images.references == [refs / "1-1-1_雪" / "★b.jpg"]
-    assert REFERENCE_NOTE in images.prompts[0]
+    assert BASE_NOTE in images.prompts[0]
 
 
 def test_clip_without_references_gets_the_plain_prompt(
@@ -131,4 +131,11 @@ def test_clip_without_references_gets_the_plain_prompt(
     )
 
     assert images.references == [None]
-    assert REFERENCE_NOTE not in images.prompts[0]
+    assert BASE_NOTE not in images.prompts[0]
+
+
+def test_base_note_keeps_the_real_place_and_removes_captions() -> None:
+    note = BASE_NOTE.lower()
+
+    assert "base" in note and "keep" in note
+    assert "caption" in note and "watermark" in note

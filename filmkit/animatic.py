@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from html import escape
 
+from filmkit.figures import figure_path
 from filmkit.footage import is_video
 from filmkit.model import (
     AiClip,
@@ -62,6 +63,8 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .bar { height: 100%; background: var(--indigo); }
 .bar-value { width: 300px; font-size: 40px; font-family: var(--display); }
 .chart-note { font-size: 28px; opacity: 0.7; margin-top: 40px; text-align: right; }
+.figure { z-index: 1; }
+.figure.over { z-index: 6; }
 .overlay { z-index: 10; }
 .ov-inner { position: absolute; left: 144px; bottom: 200px; background: rgba(242, 237, 228, 0.9);
   color: var(--ink); padding: 32px 48px; max-width: 1400px; }
@@ -91,8 +94,11 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 """
 
 
-def build_animatic(film: Film, draft: bool) -> str:
+def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset()) -> str:
     """Draft adds clip labels and narration subtitles for review; final leaves them out.
+
+    figures: clip ids with a built figure file, mounted in place of (figure clips) or over
+    (AI and footage clips) the clip. A cut with one leaves its number and title to the figure.
 
     A final build refuses music marked for reference only.
     """
@@ -108,14 +114,19 @@ def build_animatic(film: Film, draft: bool) -> str:
     group_runs = _group_runs(film, starts)
     for cut, start in zip(film.cuts, starts, strict=True):
         length = cut_length(cut, film.settings)
+        built = {k.id for k in cut.clips} & figures
         for slot in clip_slots(cut, start, length):
+            if slot.clip.id in built:
+                elements.append(_figure_mount(slot))
+                if isinstance(slot.clip, FigureClip):
+                    continue
             elements.append(_slot(slot, cut))
             if _is_still(slot.clip):
                 tweens.append(
                     f'tl.fromTo("#slot-{slot.clip.id}", {{ scale: 1 }}, '
                     f'{{ scale: 1.06, duration: {_n(slot.duration)}, ease: "none" }}, {_n(slot.start)});'
                 )
-        el, tw = _cut_layers(cut, start, length)
+        el, tw = _cut_layers(cut, start, length, figure_built=bool(built))
         elements += el
         tweens += tw
         if cut.id in group_runs:
@@ -241,10 +252,23 @@ def _slot(slot: Slot, cut: Cut) -> str:
     )
 
 
-def _cut_layers(cut: Cut, start: float, length: float) -> tuple[list[str], list[str]]:
+def _figure_mount(slot: Slot) -> str:
+    clip = slot.clip
+    over = "" if isinstance(clip, FigureClip) else " over"
+    return (
+        f'<div id="fig-{clip.id}" class="clip figure{over}" data-composition-id="fig-{clip.id}" '
+        f'data-composition-src="{figure_path(clip.id)}" data-start="{_n(slot.start)}" '
+        f'data-duration="{_n(slot.duration)}" data-track-index="1" '
+        f'data-width="1920" data-height="1080"></div>'
+    )
+
+
+def _cut_layers(
+    cut: Cut, start: float, length: float, figure_built: bool = False
+) -> tuple[list[str], list[str]]:
     elements: list[str] = []
     tweens: list[str] = []
-    fig = cut.figure
+    fig = None if figure_built else cut.figure
     if isinstance(fig, BarChart):
         top = max((b.value for b in fig.bars), default=1.0) or 1.0
         rows = "".join(
@@ -272,7 +296,9 @@ def _cut_layers(cut: Cut, start: float, length: float) -> tuple[list[str], list[
             + f"{note}</div></div>"
         )
         tweens.append(_fade_in(f"#ov-{cut.id}-in", start + 0.5))
-    if cut.on_screen_text and _washi(cut):
+    if cut.on_screen_text and _washi(cut) and figure_built:
+        pass  # the built figure shows the title text itself
+    elif cut.on_screen_text and _washi(cut):
         lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
         many = " many" if len(lines) > TITLE_MAX_LARGE_LINES else ""
         spans = "".join(

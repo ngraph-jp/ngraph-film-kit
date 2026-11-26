@@ -12,7 +12,8 @@ To see the storyboard next to its images, open `storyboard.html` in the film fol
 
 `{{references}}` has one folder per clip, named starting with the clip id (for example `5-14-1_aerial`). Either side just puts images in it.
 - Start the file name of the image you most want used with ★ (for example `★rice-fields.jpg`). Without one, the first image by name is used.
-- The ★ image goes to the AI as a reference when the key frame is made.
+- The ★ image goes to the AI as the base of the key frame (its place, layout and subjects stay; the light and colour move toward the film's look).
+- To build a map, chart or number scene yourself, put it in `figures/<clip id>.html` (a Hyperframes composition) and the animatic uses it. A sketch alone goes in the clip's folder as a reference image.
 - Showing a real photo as-is is separate: start the clip's Japanese visual description with 【実写】.
 
 ## Where to write

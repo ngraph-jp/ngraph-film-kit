@@ -7,6 +7,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+from filmkit.figures import figure_path
 from filmkit.footage import is_video
 from filmkit.model import AiClip, BarChart, Clip, Cut, Film, FootageClip, Overlay
 from filmkit.references import clip_references
@@ -30,6 +31,7 @@ LABELS: dict[str, dict[str, str]] = {
         "figure": "図（編集で作る）",
         "refs": "参考",
         "no_refs": "参考の画像なし",
+        "built": "作った図",
     },
     "en": {
         "part": "Part {no}",
@@ -42,6 +44,7 @@ LABELS: dict[str, dict[str, str]] = {
         "figure": "figure (built in the edit)",
         "refs": "References",
         "no_refs": "no reference images",
+        "built": "Built figure",
     },
 }
 
@@ -71,7 +74,13 @@ h2 { font-size: 22px; margin: 48px 0 4px; border-bottom: 3px solid #1f3a5f; padd
 """
 
 
-def build_storyboard_page(film: Film, workspace: Path, references: Path | None, lang: str) -> str:
+def build_storyboard_page(
+    film: Film,
+    workspace: Path,
+    references: Path | None,
+    lang: str,
+    figures: frozenset[str] = frozenset(),
+) -> str:
     t = LABELS[lang]
     parts = {p.no: p for p in film.parts}
     body: list[str] = [f"<h1>{escape(film.title)}</h1>"]
@@ -84,7 +93,7 @@ def build_storyboard_page(film: Film, workspace: Path, references: Path | None, 
             body.append(f"<h2>{t['part'].format(no=cut.part)}{name}</h2>")
             if part and part.summary:
                 body.append(f'<p class="summary">{escape(part.summary)}</p>')
-        body.append(_cut(cut, workspace, references, lang))
+        body.append(_cut(cut, workspace, references, lang, figures))
     return (
         f'<!doctype html>\n<html lang="{lang}">\n<head>\n<meta charset="UTF-8" />\n'
         f"<title>{escape(film.title)}</title>\n<style>{CSS}</style>\n</head>\n"
@@ -92,7 +101,9 @@ def build_storyboard_page(film: Film, workspace: Path, references: Path | None, 
     )
 
 
-def _cut(cut: Cut, workspace: Path, references: Path | None, lang: str) -> str:
+def _cut(
+    cut: Cut, workspace: Path, references: Path | None, lang: str, figures: frozenset[str]
+) -> str:
     t = LABELS[lang]
     rows = [
         (t["narration"], cut.narration),
@@ -101,7 +112,7 @@ def _cut(cut: Cut, workspace: Path, references: Path | None, lang: str) -> str:
         (t["number"], _figure_text(cut)),
     ]
     dl = "".join(f"<dt>{k}</dt><dd>{escape(v)}</dd>" for k, v in rows if v)
-    clips = "".join(_clip(k, workspace, references, lang) for k in cut.clips)
+    clips = "".join(_clip(k, workspace, references, lang, k.id in figures) for k in cut.clips)
     head = f"{escape(cut.id)} · {cut.planned_sec}s · {MODE_NAMES[lang][cut.mode.value]}"
     return (
         f'<section class="cut" id="cut-{escape(cut.id)}">'
@@ -117,7 +128,7 @@ def _figure_text(cut: Cut) -> str:
     return ""
 
 
-def _clip(clip: Clip, workspace: Path, references: Path | None, lang: str) -> str:
+def _clip(clip: Clip, workspace: Path, references: Path | None, lang: str, built: bool) -> str:
     t = LABELS[lang]
     refs = clip_references(references, clip.id) if references else ()
     thumbs = "".join(
@@ -130,9 +141,11 @@ def _clip(clip: Clip, workspace: Path, references: Path | None, lang: str) -> st
         if refs
         else f'<p class="label">{t["no_refs"]}</p>'
     )
+    fig = figure_path(clip.id)
+    figure = f'<p class="label">{t["built"]}: <a href="{fig}">{fig}</a></p>' if built else ""
     return (
         f'<div class="clip" id="clip-{escape(clip.id)}">'
-        f'<div class="now">{_now(clip, lang)}<p class="label">{t["now"]}</p></div>'
+        f'<div class="now">{_now(clip, lang)}<p class="label">{t["now"]}</p>{figure}</div>'
         f'<div><p><span class="id">{escape(clip.id)} · {clip.planned_sec}s</span><br />'
         f'{escape(clip.visual_ja)}</p><p class="en">{escape(clip.visual_en)}</p>{refs_html}</div>'
         f"</div>"

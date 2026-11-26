@@ -9,7 +9,7 @@ Cheap step: about $0.05 per image (2K, 16:9). Output: `clips/<clip id>/keyframe-
 
 Needs the `GEMINI_API_KEY` environment variable (see the Google Cloud setup guide).
 
-Reference images: if the film has a reference folder (`set references_dir <folder>`, one subfolder per clip named after its id), each clip's main reference (file name starting with ★, else the first by name) goes to the model with its prompt. Anyone on the film can add images there; nothing else needs updating.
+Reference images: if the film has a reference folder (`set references_dir <folder>`, one subfolder per clip named after its id), each clip's main reference (file name starting with ★, else the first by name) goes to the model as the base image: the model keeps its real place, layout and subjects and changes the light and colour toward the look. Write that clip's image prompt as what to keep and what to change. Clips without a reference image are made from the prompt alone. Anyone on the film can add images there; nothing else needs updating.
 
 ## 1. Test the look first
 

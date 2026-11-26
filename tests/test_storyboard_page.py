@@ -105,3 +105,12 @@ def test_cli_page_in_english_has_english_name(ws: Path) -> None:
     assert cli.main(["--workspace", str(ws), "storyboard-page"]) == 0
 
     assert (ws / "storyboard.html").exists()
+
+
+def test_page_notes_a_built_figure(tmp_path: Path, storyboard_raw: dict[str, Any]) -> None:
+    film = import_storyboard(storyboard_raw)
+
+    html = build_storyboard_page(film, tmp_path, None, "ja", figures=frozenset({"2-1-1"}))
+
+    assert "figures/2-1-1.html" in html
+    assert "figures/1-2-1.html" not in html

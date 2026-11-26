@@ -15,6 +15,7 @@ from typing import Any
 from filmkit.animatic import ReferenceMusicInFinal, build_animatic
 from filmkit.checks import check_film
 from filmkit.costs import read_ledger, total_usd
+from filmkit.figures import built_figures
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
@@ -257,7 +258,7 @@ def _animatic(workspace: Path, final: bool) -> int:
         return 1
     write_missing(workspace, hyperframes_files(film.title))
     try:
-        html = build_animatic(film, draft=not final)
+        html = build_animatic(film, draft=not final, figures=built_figures(workspace))
     except ReferenceMusicInFinal as e:
         print(f"Not built: {e}.")
         return 1
@@ -434,7 +435,9 @@ def _keyframe(
     for clip_id, error in failed.items():
         print(f"  failed {clip_id}: {error}")
     print(f"Made {count - len(failed)} of {count}.")
-    (workspace / "index.html").write_text(build_animatic(film, draft=True), "utf-8")
+    (workspace / "index.html").write_text(
+        build_animatic(film, draft=True, figures=built_figures(workspace)), "utf-8"
+    )
     print("Rebuilt the animatic (index.html).")
     _cost(workspace)
     return 1 if failed else 0
@@ -554,7 +557,8 @@ def _storyboard_page(workspace: Path, lang: str) -> int:
     if film.settings.references_dir and refs is None:
         print(f"Reference folder not found: {film.settings.references_dir}")
     page = workspace / PAGE_NAMES[lang]
-    page.write_text(build_storyboard_page(film, workspace, refs, lang), "utf-8")
+    html = build_storyboard_page(film, workspace, refs, lang, built_figures(workspace))
+    page.write_text(html, "utf-8")
     print(f"Wrote {page}. Open it in a browser.")
     return 0
 

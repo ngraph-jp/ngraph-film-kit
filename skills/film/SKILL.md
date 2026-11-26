@@ -41,7 +41,7 @@ The order puts cheap steps first: the key frames (one still per AI shot, a few c
 
 ## Rules for every film
 
-- Maps, charts, numbers and text are built in HTML, never with AI video, because AI video garbles them.
+- Maps, charts, numbers and text are built in HTML (including 3D drawn in HTML), never with AI video, because AI video garbles them.
 - Real places stay generic or use licensed footage. Photos, screenshots and video frames may go to the models as references for a shot; only licensed footage is shown in the film as-is.
 - Every take of a clip is kept with how it was made. One take is marked as used.
 - Every Google API call is logged with its cost. Before any step that spends money, show the estimate and ask.

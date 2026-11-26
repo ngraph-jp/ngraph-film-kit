@@ -16,6 +16,8 @@ If you load the Hyperframes skills for reference, never send their optional usag
    ```
 
    The draft shows clip labels and narration subtitles for review. `--final` leaves them out.
+
+   **Built figures:** a map, chart or number scene the plugin can't draw well on its own goes in `figures/<clip id>.html`, a self-contained Hyperframes composition (1920×1080, its own `data-composition-id` of `fig-<clip id>` and GSAP timeline; 3D drawn from timeline time in an `hf-seek` listener). The animatic mounts it automatically: in place of a figure clip's card, or over an AI or footage clip with a transparent background (3D over footage). That cut's own number overlay, chart and title text are then left to the figure. The plugin never writes these files: you write them with the user, or the director's side does.
 2. Check it in a browser engine, then preview it:
 
    ```sh

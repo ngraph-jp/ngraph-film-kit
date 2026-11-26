@@ -18,9 +18,10 @@ IMAGE_SIZE = "2K"
 ImageGen = Callable[[str, str, Path | None], bytes]
 """(prompt, model, reference image or None) -> image bytes (PNG or JPEG)."""
 
-REFERENCE_NOTE = (
-    "The attached photo is a reference for the place, subject and composition only. "
-    "Make a new image in the look described above; don't copy any text, logos or faces from it."
+BASE_NOTE = (
+    "Use the attached photo as the base image: keep its real place, layout, subjects and "
+    "details. Change only the light and colour toward the look above, and what this prompt adds. "
+    "Remove any text, logos, watermarks and TV captions, and make people unidentifiable."
 )
 
 
@@ -62,7 +63,7 @@ def make_keyframes(
 ) -> tuple[Film, dict[ClipId, str]]:
     """Makes a new key frame for each clip and uses it; earlier key frames stay on disk.
 
-    A clip's main reference image, if its folder under `references` has one, goes with its prompt.
+    A clip's main reference image, if its folder under `references` has one, is sent as the base.
     A failed clip doesn't stop the others: it is returned with its error message.
     """
     style = _require_style(film)
@@ -70,7 +71,7 @@ def make_keyframes(
     clips = {k.id: k for k in film.ai_clips()}
     refs = {i: main_reference(references, i) if references else None for i in clip_ids}
     prompts = {
-        i: compose_image_prompt(style, clips[i]) + (f" {REFERENCE_NOTE}" if refs[i] else "")
+        i: compose_image_prompt(style, clips[i]) + (f" {BASE_NOTE}" if refs[i] else "")
         for i in clip_ids
     }
 
