@@ -14,13 +14,13 @@ from typing import Any
 
 from filmkit.animatic import ReferenceMusicInFinal, build_animatic
 from filmkit.checks import check_film
-from filmkit.clips import NoKeyframe, VideoGen, choose_take, estimate_clips, make_clips
+from filmkit.clips import NoKeyframe, VideoGen, choose_take, estimate_clips, make_clips, set_shown
 from filmkit.costs import read_ledger, total_usd
 from filmkit.figures import built_figures
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
-from filmkit.model import AiClip, ClipId, Film, Footage, Gate, MusicCue, MusicUse, Style
+from filmkit.model import AiClip, ClipId, Film, Footage, Gate, MusicCue, MusicUse, Shown, Style
 from filmkit.music import cue_length
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
@@ -48,6 +48,7 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "pause_sec": float,
     "narrated": parse_switch,
     "review_labels": parse_switch,
+    "clip_marks": parse_switch,
     "references_dir": str,
 }
 
@@ -122,6 +123,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     cl.add_argument("--resolution", default="720p", choices=["360p", "720p", "1080p", "4k"])
     cl.add_argument("--estimate", action="store_true", help="show count and cost, make nothing")
     cl.add_argument("--workers", type=int, default=3, help="clips made at the same time")
+    sh = sub.add_parser("shown", help="show AI clips as an AI video or as a still key frame")
+    sh.add_argument("as_", nargs="?", choices=["video", "still"], metavar="video|still")
+    sh.add_argument("clips", nargs="*", help="clip ids, e.g. 1-4-1 3-2-1")
     ch = sub.add_parser("choose", help="mark which take of a clip the film uses")
     ch.add_argument("clip")
     ch.add_argument("take", help="e.g. take-002")
@@ -205,6 +209,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.command == "choose":
         return _choose(workspace, args.clip, args.take)
+    if args.command == "shown":
+        return _shown(workspace, args.as_, args.clips)
     if args.command == "music":
         if args.music_command == "add":
             return _music_add(workspace, args)
@@ -498,6 +504,12 @@ def _clip(
     except ValueError as e:
         print(f"Can't make clips: {e}")
         return 1
+    stills = {k.id for k in film.ai_clips() if k.shown is Shown.STILL}
+    if ids and stills & set(chosen):
+        named = " ".join(i for i in chosen if i in stills)
+        print(f"Shown as stills, so no video is made: {named}. To make one: shown video {named}")
+        return 1
+    chosen = tuple(i for i in chosen if i not in stills)
     if missing:
         has_take = {k.id for k in film.ai_clips() if k.takes}
         chosen = tuple(i for i in chosen if i not in has_take)
@@ -517,6 +529,27 @@ def _clip(
     _rebuild_animatic(workspace, film)
     _cost(workspace)
     return 1 if failed else 0
+
+
+def _shown(workspace: Path, as_: str | None, ids: list[str]) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    if as_ is None or not ids:
+        for shown in Shown:
+            group = [k.id for k in film.ai_clips() if k.shown is shown]
+            print(f"{shown.value} ({len(group)}): {' '.join(group)}")
+        return 0
+    try:
+        film = set_shown(film, tuple(ClipId(i) for i in ids), Shown(as_))
+    except ValueError as e:
+        print(f"Can't change: {e}")
+        return 1
+    save_film(workspace, film)
+    print(f"{' '.join(ids)}: {as_}")
+    _rebuild_animatic(workspace, film)
+    return 0
 
 
 def _choose(workspace: Path, clip_id: str, take_id: str) -> int:

@@ -22,6 +22,8 @@ from filmkit.model import (
     FootageClip,
     MusicUse,
     Overlay,
+    Shown,
+    Take,
 )
 from filmkit.music import VOICE_OFFSET_SEC, cue_length, duck_points, voice_intervals
 from filmkit.narration import spoken_text
@@ -90,6 +92,10 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .draftlabel { z-index: 20; }
 .draftlabel span { position: absolute; right: 48px; top: 36px; font-family: "JetBrains Mono", monospace;
   font-size: 22px; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 6px 14px; }
+.clipmark { z-index: 20; }
+.clipmark span { position: absolute; left: 48px; top: 36px; font-size: 22px; color: #fff;
+  padding: 6px 14px; background: rgba(0, 0, 0, 0.55); border-left: 6px solid var(--amber); }
+.clipmark.still span { border-left-color: var(--washi); }
 .sub { z-index: 20; }
 .sub p { position: absolute; left: 160px; width: 1600px; bottom: 64px; text-align: center;
   font-size: 36px; color: #fff; }
@@ -124,6 +130,8 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 if isinstance(slot.clip, FigureClip):
                     continue
             elements.append(_slot(slot, cut))
+            if draft and film.settings.clip_marks and isinstance(slot.clip, AiClip):
+                elements.append(_clip_mark(slot))
             if _is_still(slot.clip):
                 tweens.append(
                     f'tl.fromTo("#slot-{slot.clip.id}", {{ scale: 1 }}, '
@@ -226,7 +234,7 @@ def _slot(slot: Slot, cut: Cut) -> str:
         f'data-start="{_n(slot.start)}" data-duration="{_n(slot.duration)}" data-track-index="0"'
     )
     if isinstance(clip, AiClip):
-        take = next((t for t in clip.takes if t.id == clip.chosen), None)
+        take = _take_used(clip)
         if take is not None:
             return (
                 f'<video id="{sid}" class="clip slot" src="{escape(take.path)}" {timing} '
@@ -331,10 +339,35 @@ def _cut_layers(
     return elements, tweens
 
 
+SHOWN_MARK = {Shown.VIDEO: "AI動画", Shown.STILL: "静止画"}
+
+
+def _clip_mark(slot: Slot) -> str:
+    clip = slot.clip
+    assert isinstance(clip, AiClip)
+    return (
+        _timed(
+            "div",
+            f"mark-{clip.id}",
+            f"clip clipmark {clip.shown.value}",
+            slot.start,
+            slot.duration,
+            4,
+        )
+        + f"<span>{SHOWN_MARK[clip.shown]} · {escape(clip.id)}</span></div>"
+    )
+
+
+def _take_used(clip: AiClip) -> Take | None:
+    if clip.shown is Shown.STILL:
+        return None
+    return next((t for t in clip.takes if t.id == clip.chosen), None)
+
+
 def _is_still(clip: Clip) -> bool:
     """A photo or key frame on screen, which gets a slow zoom so it doesn't look frozen."""
     if isinstance(clip, AiClip):
-        return clip.chosen is None and clip.keyframe is not None
+        return _take_used(clip) is None and clip.keyframe is not None
     if isinstance(clip, FootageClip):
         return clip.footage is not None and not is_video(clip.footage.path)
     return False

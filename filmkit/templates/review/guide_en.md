@@ -29,6 +29,7 @@ To see the storyboard next to its images, open `storyboard.html` in the film fol
    - the look of the whole film
    - a shot's image or motion prompt
    - remaking a key frame (say what's wrong)
+   - whether an AI shot becomes an AI video or stays a still (the storyboard page marks each one "AI video" or "still")
    - music (which track, from where, how loud)
    - approvals (for example "animatic approved", "narration approved")
 

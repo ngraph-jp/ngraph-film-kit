@@ -31,6 +31,7 @@ from filmkit.model import (
     Part,
     PartNo,
     Settings,
+    Shown,
     Style,
     Take,
     TakeId,
@@ -70,6 +71,7 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "pause_sec": s.pause_sec,
             "narrated": s.narrated,
             "review_labels": s.review_labels,
+            "clip_marks": s.clip_marks,
             "references_dir": s.references_dir,
         },
         "storyboard_source": film.storyboard_source,
@@ -229,6 +231,7 @@ def _clip_to_dict(k: Clip) -> dict[str, Any]:
             for t in k.takes
         ],
         "chosen": k.chosen,
+        "shown": k.shown.value,
     }
 
 
@@ -264,6 +267,7 @@ def _clip_from_dict(d: dict[str, Any]) -> Clip:
             for t in d["takes"]
         ),
         chosen=None if d["chosen"] is None else TakeId(d["chosen"]),
+        shown=Shown(d.get("shown", Shown.VIDEO.value)),
     )
 
 

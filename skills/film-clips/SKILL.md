@@ -13,6 +13,21 @@ Needs the `GEMINI_API_KEY` environment variable (see the Google Cloud setup guid
 
 Every take has a **1-second handle at the start and at the end** (a 6 s clip is made as 8 s), so a cut can be lengthened a little or its in and out points moved in the edit without making the clip again. The animatic skips the start handle. Omni makes 3–15 s, so a 14 s clip gets half a second at each end, a 15 s clip none, and a 2 s clip (the shortest a cut may hold) is made as 4 s. Mention this when you show the estimate.
 
+## 0. Which shots move
+
+Not every AI shot needs a video. Each AI clip is shown either as an **AI video** (a take made from its key frame) or as a **still** (the key frame itself, held with a slow push-in, which costs nothing more). New clips are videos. Decide this with the director at the animatic step, looking at each key frame, before estimating:
+
+- **Video** when the movement is the information or the feeling: work being done (hands, tools, machines, a process), fire, sparks, water, a train or boat moving, clouds, something turning or flowing.
+- **Still** when the picture is a place, a building, people sitting or standing, a table or product layout, or a short insert; and usually when a 3D number or long text sits on top, since motion underneath competes with reading it.
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" shown still 3-1-2 5-15-1
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" shown video 3-1-2
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" shown
+```
+
+The last line lists both groups. The choice is saved in `film.json` (each AI clip's `shown`), survives re-import, and shows on the storyboard page and, in the draft animatic, as a mark in the top left of each shot (`set clip_marks off` to hide it). `clip --part` and `--missing` skip stills, and naming a still is refused. A still that already has takes shows its key frame; the takes stay. A still needs no take for the film to finish.
+
 ## 1. Test 2–3 clips first
 
 Pick 2–3 clips with different motion (for example a slow push in, water, people working). Show the estimate and ask before running:
@@ -31,7 +46,7 @@ Make every take at 720p (the default and the model's native size): an approved t
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" clip --part 1
 ```
 
-`--missing` makes every AI clip that has no take yet. A clip without a key frame is refused: make the key frame first. A failed clip doesn't stop the others and costs nothing.
+`--missing` makes every video clip that has no take yet. A clip without a key frame is refused: make the key frame first. A failed clip doesn't stop the others and costs nothing.
 
 ## Takes
 

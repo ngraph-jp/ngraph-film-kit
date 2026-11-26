@@ -32,6 +32,9 @@ LABELS: dict[str, dict[str, str]] = {
         "refs": "参考",
         "no_refs": "参考の画像なし",
         "built": "作った図",
+        "video": "AI動画",
+        "still": "静止画",
+        "counts": "AI動画 {videos}本（計 {seconds} 秒） · 静止画 {stills}枚",
     },
     "en": {
         "part": "Part {no}",
@@ -45,6 +48,9 @@ LABELS: dict[str, dict[str, str]] = {
         "refs": "References",
         "no_refs": "no reference images",
         "built": "Built figure",
+        "video": "AI video",
+        "still": "still",
+        "counts": "AI video: {videos} clips ({seconds} s) · stills: {stills}",
     },
 }
 
@@ -71,6 +77,11 @@ h2 { font-size: 22px; margin: 48px 0 4px; border-bottom: 3px solid #1f3a5f; padd
 .ref img { height: 90px; border-radius: 3px; }
 .ref.main img { height: 160px; outline: 3px solid #c8963e; }
 .label { font-size: 12px; color: #777; margin: 8px 0 0; }
+.counts { color: #555; margin: -12px 0 16px; }
+.shown { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 3px;
+  margin-left: 6px; vertical-align: 1px; }
+.shown.video { background: #1f3a5f; color: #fff; }
+.shown.still { background: #e6e1d6; color: #1b1b1b; border: 1px solid #c9c1b0; }
 """
 
 
@@ -83,7 +94,13 @@ def build_storyboard_page(
 ) -> str:
     t = LABELS[lang]
     parts = {p.no: p for p in film.parts}
-    body: list[str] = [f"<h1>{escape(film.title)}</h1>"]
+    videos = film.video_clips()
+    counts = t["counts"].format(
+        videos=len(videos),
+        seconds=sum(k.planned_sec for k in videos),
+        stills=len(film.ai_clips()) - len(videos),
+    )
+    body: list[str] = [f"<h1>{escape(film.title)}</h1>", f'<p class="counts">{counts}</p>']
     current_part = None
     for cut in film.cuts:
         if cut.part != current_part:
@@ -146,10 +163,17 @@ def _clip(clip: Clip, workspace: Path, references: Path | None, lang: str, built
     return (
         f'<div class="clip" id="clip-{escape(clip.id)}">'
         f'<div class="now">{_now(clip, lang)}<p class="label">{t["now"]}</p>{figure}</div>'
-        f'<div><p><span class="id">{escape(clip.id)} · {clip.planned_sec}s</span><br />'
+        f'<div><p><span class="id">{escape(clip.id)} · {clip.planned_sec}s</span>'
+        f"{_shown(clip, lang)}<br />"
         f'{escape(clip.visual_ja)}</p><p class="en">{escape(clip.visual_en)}</p>{refs_html}</div>'
         f"</div>"
     )
+
+
+def _shown(clip: Clip, lang: str) -> str:
+    if not isinstance(clip, AiClip):
+        return ""
+    return f'<span class="shown {clip.shown.value}">{LABELS[lang][clip.shown.value]}</span>'
 
 
 def _now(clip: Clip, lang: str) -> str:

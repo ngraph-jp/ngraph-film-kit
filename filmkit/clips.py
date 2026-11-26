@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from filmkit.costs import log_cost, video_cost
-from filmkit.model import AiClip, ClipId, Film, Take, TakeId
+from filmkit.model import AiClip, Clip, ClipId, Film, Shown, Take, TakeId
 from filmkit.prompts import compose_motion_prompt
 
 HANDLE_SEC = 1
@@ -43,6 +43,21 @@ def estimate_clips(
     clips = {k.id: k for k in film.ai_clips()}
     seconds = sum(take_seconds(clips[i].planned_sec) for i in clip_ids)
     return len(clip_ids), seconds, video_cost(film.settings.video_model, resolution, seconds)
+
+
+def set_shown(film: Film, clip_ids: tuple[ClipId, ...], shown: Shown) -> Film:
+    known = {k.id for k in film.ai_clips()}
+    bad = [i for i in clip_ids if i not in known]
+    if bad:
+        raise ValueError(f"not an AI clip: {', '.join(bad)}")
+
+    def update(k: Clip) -> Clip:
+        return (
+            dataclasses.replace(k, shown=shown) if isinstance(k, AiClip) and k.id in clip_ids else k
+        )
+
+    cuts = tuple(dataclasses.replace(c, clips=tuple(update(k) for k in c.clips)) for c in film.cuts)
+    return dataclasses.replace(film, cuts=cuts)
 
 
 def make_clips(

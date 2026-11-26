@@ -15,7 +15,7 @@ If you load the Hyperframes skills for reference, never send their optional usag
    "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" animatic
    ```
 
-   The draft shows narration subtitles and, in the top right, a review label (part, cut id, length, mode) so review comments can name a cut. `--final` leaves both out. If the label gets in the way or is mistaken for part of the film, turn it off for that film with `set review_labels off` (back on with `set review_labels on`), then rebuild the animatic; the subtitles stay.
+   The draft shows narration subtitles and, in the top right, a review label (part, cut id, length, mode) so review comments can name a cut. `--final` leaves both out. If the label gets in the way or is mistaken for part of the film, turn it off for that film with `set review_labels off` (back on with `set review_labels on`), then rebuild the animatic; the subtitles stay. Each AI shot also gets a mark in the top left saying whether it will be an AI video or stay a still (`shown`, see `film-clips`); `set clip_marks off` hides the marks.
 
    **Built figures:** a map, chart or number scene the plugin can't draw well on its own goes in `figures/<clip id>.html`, a self-contained Hyperframes composition (1920×1080, its own `data-composition-id` of `fig-<clip id>` and GSAP timeline; 3D drawn from timeline time in an `hf-seek` listener). The animatic mounts it automatically: in place of a figure clip's card, or over an AI or footage clip with a transparent background (3D over footage). That cut's own number overlay, chart and title text are then left to the figure. The plugin never writes these files: you write them with the user, or the director's side does.
 2. Check it in a browser engine, then preview it:
@@ -32,7 +32,7 @@ If you load the Hyperframes skills for reference, never send their optional usag
    npx --yes hyperframes@0.9.91 render --quality draft --output "/tmp/animatic.mp4"
    ```
 
-4. **Approval:** the director signs off on structure, on-screen text, timing and the look of each key frame. Redo any key frame they reject (`film-keyframes`) before approving. Changes go into the storyboard; re-import, rebuild and review again. When they approve:
+4. **Approval:** the director signs off on structure, on-screen text, timing, the look of each key frame, and which AI shots become videos and which stay stills (propose a split with `shown`, as `film-clips` describes, and show it on the storyboard page). Redo any key frame they reject (`film-keyframes`) before approving. Changes go into the storyboard; re-import, rebuild and review again. When they approve:
 
    ```sh
    "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" approve animatic

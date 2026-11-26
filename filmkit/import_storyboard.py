@@ -87,6 +87,7 @@ def merge_reimport(old: Film, new: Film) -> tuple[Film, ReimportReport]:
                 keyframe=prev.keyframe,
                 takes=prev.takes,
                 chosen=prev.chosen,
+                shown=prev.shown,
             )
         if isinstance(clip, FootageClip) and isinstance(prev, FootageClip):
             return dataclasses.replace(clip, footage=prev.footage)
