@@ -39,7 +39,8 @@ def select_clips(
         bad = [i for i in wanted if ClipId(i) not in known]
         if bad:
             raise ValueError(f"not an AI clip: {', '.join(bad)}")
-        return tuple(ClipId(i) for i in wanted)
+        has_keyframe = {k.id for k in ai if k.keyframe is not None}
+        return tuple(ClipId(i) for i in wanted if not (missing and ClipId(i) in has_keyframe))
     part_of = {k.id: c.part for c in film.cuts for k in c.clips}
     return tuple(
         k.id

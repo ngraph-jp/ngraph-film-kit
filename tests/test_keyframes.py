@@ -140,3 +140,26 @@ def test_base_note_keeps_the_real_place_and_removes_captions() -> None:
     assert "base" in note and "keep" in note
     assert "caption" in note
     assert "watermark" not in note  # asking to remove watermarks gets the request blocked
+
+
+def test_missing_also_filters_named_clips(storyboard_raw: dict[str, Any]) -> None:
+    from filmkit.model import Keyframe
+
+    film = _film(storyboard_raw)
+    film = dataclasses.replace(
+        film,
+        cuts=tuple(
+            dataclasses.replace(
+                c,
+                clips=tuple(
+                    dataclasses.replace(k, keyframe=Keyframe("k.png"))
+                    if isinstance(k, AiClip) and k.id == "1-2-1"
+                    else k
+                    for k in c.clips
+                ),
+            )
+            for c in film.cuts
+        ),
+    )
+
+    assert select_clips(film, ids=["1-2-1", "1-2-2"], missing=True) == (ClipId("1-2-2"),)
