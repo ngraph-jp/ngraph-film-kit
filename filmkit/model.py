@@ -190,6 +190,7 @@ class Settings:
     resolution: str = "1080p"
     pause_sec: float = 0.6
     narrated: bool = True  # False: music and on-screen text only, no voice
+    review_labels: bool = True  # draft only: part, cut id, length and mode in the top right
     references_dir: str | None = None  # reference images folder, relative to the workspace
 
 

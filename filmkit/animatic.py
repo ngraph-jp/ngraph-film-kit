@@ -139,7 +139,7 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 + f'<span id="grp-{cut.id}-in">{escape(cut.group)}</span></div>'
             )
             tweens.append(_fade_in(f"#grp-{cut.id}-in", start + 0.2))
-        if draft:
+        if draft and film.settings.review_labels:
             part = parts.get(cut.part)
             part_name = f"第{cut.part}部 {part.name} ｜ " if part else ""
             label = f"{part_name}{cut.id} · {_n(length)}s · {MODE_LABEL[cut.mode.value]}"
@@ -147,6 +147,7 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 _timed("div", f"lbl-{cut.id}", "clip draftlabel", start, length, 4)
                 + f"<span>{escape(label)}</span></div>"
             )
+        if draft:
             text = spoken_text(cut.narration) if film.settings.narrated else ""
             if text:
                 elements.append(

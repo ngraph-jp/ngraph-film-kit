@@ -47,6 +47,7 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "resolution": str,
     "pause_sec": float,
     "narrated": parse_switch,
+    "review_labels": parse_switch,
     "references_dir": str,
 }
 
