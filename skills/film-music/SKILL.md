@@ -26,7 +26,9 @@ Tracks are often shorter than the film. Place several, overlapping a few seconds
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" music list
 ```
 
-Options: `--from` (where in the file to start), `--length` (how long it plays), `--volume` (default 0.5). `music clear` removes all cues to start again. Then rebuild the animatic and listen with the user: is the narration always clear, and do the changes of track land at natural moments (a new part, a pause)?
+Options: `--from` (where in the file to start), `--length` (how long it plays), `--volume` (default 0.5), `--fade-in` and `--fade-out` (default 2 and 3 s).
+
+To shorten a track for a shorter film, splice it: play the file up to a bar line, then add the same file again with `--at` at that point and `--from` a whole number of bars later, with short fades (`--fade-out 0.08` on the first cue, `--fade-in 0.08` on the next, overlapping by 0.08 s). Find the beat with `npx hyperframes beats <file> --json`, and cut where the music before and after sounds alike, so the bars and the phrase carry on. `music clear` removes all cues to start again. Then rebuild the animatic and listen with the user: is the narration always clear, and do the changes of track land at natural moments (a new part, a pause)?
 
 ## 3. Before the final render
 

@@ -145,6 +145,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     madd.add_argument("--length", type=float, help="how long it plays (default: to the end)")
     madd.add_argument("--volume", type=float, default=0.5)
+    madd.add_argument(
+        "--fade-in", type=float, default=2.0, help="seconds; short (e.g. 0.05) to splice a track"
+    )
+    madd.add_argument("--fade-out", type=float, default=3.0, help="seconds")
     msub.add_parser("list", help="show the music cues")
     msub.add_parser("clear", help="remove all music cues")
     ftg = sub.add_parser("footage", help="attach licensed real footage to 【実写】 clips")
@@ -556,6 +560,8 @@ def _music_add(workspace: Path, args: argparse.Namespace) -> int:
         file_sec=audio_seconds(workspace / rel),
         length_sec=args.length,
         volume=args.volume,
+        fade_in=args.fade_in,
+        fade_out=args.fade_out,
     )
     save_film(workspace, dataclasses.replace(film, music=(*film.music, cue)))
     print(f"Added {rel} at {cue.at_sec:g}s ({cue.use.value}).")
