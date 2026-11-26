@@ -21,7 +21,7 @@ ImageGen = Callable[[str, str, Path | None], bytes]
 BASE_NOTE = (
     "Use the attached photo as the base image: keep its real place, layout, subjects and "
     "details. Change only the light and colour toward the look above, and what this prompt adds. "
-    "Remove any text, logos, watermarks and TV captions, and make people unidentifiable."
+    "Leave out any on-screen text and captions."
 )
 
 

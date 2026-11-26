@@ -138,4 +138,5 @@ def test_base_note_keeps_the_real_place_and_removes_captions() -> None:
     note = BASE_NOTE.lower()
 
     assert "base" in note and "keep" in note
-    assert "caption" in note and "watermark" in note
+    assert "caption" in note
+    assert "watermark" not in note  # asking to remove watermarks gets the request blocked
