@@ -78,6 +78,7 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
   text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); padding: 64px 168px;
   background: radial-gradient(ellipse closest-side, rgba(20, 22, 26, 0.78) 0%, rgba(20, 22, 26, 0.7) 72%,
   rgba(20, 22, 26, 0) 100%); }
+.ost p span.line { display: block; }
 .ost.on-washi p { color: var(--ink); text-shadow: none; background: none; }
 .ost.title p { font-size: 132px; line-height: 1.35; }
 .ost.title p span { display: block; }
@@ -323,6 +324,18 @@ def _cut_layers(
         )
         tweens += [
             _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 0.7) for i in range(len(lines))
+        ]
+    elif "／" in cut.on_screen_text:
+        lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
+        spans = "".join(
+            f'<span id="ost-{cut.id}-l{i}" class="line">{escape(t)}</span>'
+            for i, t in enumerate(lines)
+        )
+        elements.append(
+            _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2) + f"<p>{spans}</p></div>"
+        )
+        tweens += [
+            _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 1.2) for i in range(len(lines))
         ]
     elif cut.on_screen_text:
         elements.append(

@@ -201,3 +201,17 @@ def test_a_scenery_pause_ends_the_group_heading(storyboard_raw: dict[str, Any]) 
     html = build_animatic(film, draft=False)
 
     assert float(_attr(html, f"grp-{heading['id']}", "data-duration")) == heading["sec"]
+
+
+def test_text_over_footage_breaks_at_the_slash_one_line_at_a_time(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    raw = copy.deepcopy(storyboard_raw)
+    cut = next(c for c in raw["cuts"] if c["id"] == "1-2")
+    cut["on_screen_text"] = "生きるとは、つくること。／福井で、つくる。"
+
+    html = build_animatic(import_storyboard(raw), draft=True)
+
+    assert '<span id="ost-1-2-l0" class="line">生きるとは、つくること。</span>' in html
+    assert '<span id="ost-1-2-l1" class="line">福井で、つくる。</span>' in html
+    assert '"#ost-1-2-l1"' in html
