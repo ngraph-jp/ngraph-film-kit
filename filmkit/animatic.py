@@ -344,19 +344,24 @@ def _washi(cut: Cut) -> str:
 
 
 def _group_runs(film: Film, starts: tuple[float, ...]) -> dict[str, float]:
-    """A group heading starts a section that runs until the next heading or the next part.
+    """A group heading starts a section that runs until the next heading, the next part, or a
+    pause (a cut with nothing on it: no narration, text, name tag or number).
 
     Maps the heading's cut id to the section's length.
     """
     runs: dict[str, float] = {}
     current: Cut | None = None
     for cut, start in zip(film.cuts, starts, strict=True):
-        if cut.group or (current is not None and cut.part != current.part):
+        if cut.group or _is_pause(cut) or (current is not None and cut.part != current.part):
             current = cut if cut.group else None
         if current is not None:
             first = starts[film.cuts.index(current)]
             runs[current.id] = round(start + cut_length(cut, film.settings) - first, 3)
     return runs
+
+
+def _is_pause(cut: Cut) -> bool:
+    return not (cut.narration or cut.on_screen_text or cut.name_tag or cut.figure or cut.group)
 
 
 def _timed(tag: str, element_id: str, cls: str, start: float, duration: float, track: int) -> str:

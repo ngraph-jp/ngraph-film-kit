@@ -1,3 +1,4 @@
+import copy
 import dataclasses
 import re
 from typing import Any
@@ -171,3 +172,21 @@ def test_name_tags_have_a_backing_so_they_read_on_bright_footage(
 
     alpha = re.search(r"background: rgba\([^)]*, ([\d.]+)\)", _rule(html, ".tag span"))
     assert alpha and float(alpha.group(1)) >= 0.7
+
+
+def test_a_scenery_pause_ends_the_group_heading(storyboard_raw: dict[str, Any]) -> None:
+    raw = copy.deepcopy(storyboard_raw)
+    heading = raw["cuts"][-1]
+    pause = copy.deepcopy(heading)
+    pause.update(
+        id="2-2", sec=3, narration="", on_screen_text="", name_tag="", chart=None, group=""
+    )
+    pause["clips"] = [
+        {"id": "2-2-1", "sec": 3, "kind": "AIで作る", "visual_ja": "景色", "visual_en": "Scenery"}
+    ]
+    raw["cuts"].append(pause)
+    film = _film(raw)
+
+    html = build_animatic(film, draft=False)
+
+    assert float(_attr(html, f"grp-{heading['id']}", "data-duration")) == heading["sec"]
