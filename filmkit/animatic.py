@@ -1,0 +1,373 @@
+"""Build the film's Hyperframes composition (index.html) from film.json.
+
+One slot per clip holds a placeholder card, then the key frame, then the chosen take, so the
+timeline is built once and only the slot contents change. Figures, numbers and text are HTML.
+"""
+
+from __future__ import annotations
+
+import json
+from html import escape
+
+from filmkit.figures import figure_path
+from filmkit.footage import is_video
+from filmkit.model import (
+    AiClip,
+    BarChart,
+    Clip,
+    Cut,
+    FigureClip,
+    Film,
+    FootageClip,
+    MusicUse,
+    Overlay,
+)
+from filmkit.music import VOICE_OFFSET_SEC, cue_length, duck_points, voice_intervals
+from filmkit.narration import spoken_text
+from filmkit.timeline import Slot, clip_slots, cut_length, cut_starts, film_length
+
+GSAP_URL = "https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"
+
+
+class ReferenceMusicInFinal(ValueError):
+    pass
+
+
+TITLE_MAX_LARGE_LINES = 3
+MODE_LABEL = {"still": "静", "motion": "動", "figure": "図"}
+
+CSS = """
+@font-face { font-family: "FilmMincho"; src: local("Hiragino Mincho ProN W3"), local("HiraMinProN-W3"); }
+:root {
+  --washi: #f2ede4; --ink: #1b1b1b; --indigo: #1f2a44; --amber: #c8873a;
+  --display: "FilmMincho", "Noto Sans JP", serif; --body: "Noto Sans JP", sans-serif;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+#root { position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: var(--body); }
+.clip { position: absolute; inset: 0; }
+.slot { width: 1920px; height: 1080px; object-fit: cover; }
+.placeholder { background: linear-gradient(135deg, #1f2a44, #0f1626); color: var(--washi); }
+.placeholder.figure-ph { background: var(--washi); color: var(--ink); }
+.ph-inner { position: absolute; left: 144px; top: 190px; width: 1000px; }
+.ph-kind { font-size: 26px; letter-spacing: 0.2em; opacity: 0.7; margin-bottom: 18px; }
+.ph-ja { font-family: var(--display); font-size: 40px; line-height: 1.45; }
+.ph-en { font-size: 26px; opacity: 0.65; margin-top: 14px; font-style: italic; }
+.ph-id { font-family: "JetBrains Mono", monospace; font-size: 24px; opacity: 0.6; margin-top: 18px; }
+.chart { background: var(--washi); color: var(--ink); display: flex; align-items: center;
+  justify-content: center; z-index: 5; }
+.chart-inner { width: 1500px; }
+.bar-row { display: flex; align-items: center; gap: 32px; margin: 28px 0; }
+.bar-label { width: 320px; font-size: 40px; text-align: right; }
+.bar-track { flex: 1; height: 56px; }
+.bar { height: 100%; background: var(--indigo); }
+.bar-value { width: 300px; font-size: 40px; font-family: var(--display); }
+.chart-note { font-size: 28px; opacity: 0.7; margin-top: 40px; text-align: right; }
+.figure { z-index: 1; }
+.figure.over { z-index: 6; }
+.overlay { z-index: 10; }
+.ov-inner { position: absolute; left: 144px; bottom: 200px; background: rgba(242, 237, 228, 0.9);
+  color: var(--ink); padding: 32px 48px; max-width: 1400px; }
+.ov-text { font-family: var(--display); font-size: 80px; line-height: 1.2; }
+.ov-note { font-size: 30px; margin-top: 14px; opacity: 0.75; }
+.ost { z-index: 11; display: flex; align-items: center; justify-content: center; }
+.ost p { font-family: var(--display); font-size: 72px; color: var(--washi); max-width: 1500px;
+  text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); }
+.ost.on-washi p { color: var(--ink); text-shadow: none; }
+.ost.title p { font-size: 132px; line-height: 1.35; }
+.ost.title p span { display: block; }
+.ost.title.many p { font-size: 84px; }
+.tag { z-index: 11; }
+.tag span { position: absolute; right: 144px; bottom: 140px; font-size: 34px; color: var(--washi);
+  border-left: 6px solid var(--amber); padding: 6px 0 6px 18px; background: rgba(27, 27, 27, 0.5); }
+.group { z-index: 12; }
+.group span { position: absolute; left: 144px; top: 96px; font-size: 30px; color: var(--washi);
+  letter-spacing: 0.15em; border-left: 6px solid var(--amber); padding: 8px 18px;
+  background: rgba(27, 27, 27, 0.6); }
+.draftlabel { z-index: 20; }
+.draftlabel span { position: absolute; right: 48px; top: 36px; font-family: "JetBrains Mono", monospace;
+  font-size: 22px; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 6px 14px; }
+.sub { z-index: 20; }
+.sub p { position: absolute; left: 160px; width: 1600px; bottom: 64px; text-align: center;
+  font-size: 36px; color: #fff; }
+.sub p span { background: rgba(0, 0, 0, 0.55); padding: 4px 16px; line-height: 1.6; }
+"""
+
+
+def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset()) -> str:
+    """Draft adds clip labels and narration subtitles for review; final leaves them out.
+
+    figures: clip ids with a built figure file, mounted in place of (figure clips) or over
+    (AI and footage clips) the clip. A cut with one leaves its number and title to the figure.
+
+    A final build refuses music marked for reference only.
+    """
+    if not draft and any(c.use is MusicUse.REFERENCE for c in film.music):
+        raise ReferenceMusicInFinal(
+            "music marked 'reference' can't go in the final film; replace it or mark it cleared"
+        )
+    elements: list[str] = []
+    tweens: list[str] = []
+    parts = {p.no: p for p in film.parts}
+    starts = cut_starts(film)
+
+    group_runs = _group_runs(film, starts)
+    for cut, start in zip(film.cuts, starts, strict=True):
+        length = cut_length(cut, film.settings)
+        built = {k.id for k in cut.clips} & figures
+        for slot in clip_slots(cut, start, length):
+            if slot.clip.id in built:
+                elements.append(_figure_mount(slot))
+                if isinstance(slot.clip, FigureClip):
+                    continue
+            elements.append(_slot(slot, cut))
+            if _is_still(slot.clip):
+                tweens.append(
+                    f'tl.fromTo("#slot-{slot.clip.id}", {{ scale: 1 }}, '
+                    f'{{ scale: 1.06, duration: {_n(slot.duration)}, ease: "none" }}, {_n(slot.start)});'
+                )
+        el, tw = _cut_layers(cut, start, length, figure_built=bool(built))
+        elements += el
+        tweens += tw
+        if cut.id in group_runs:
+            run_len = group_runs[cut.id]
+            elements.append(
+                _timed("div", f"grp-{cut.id}", "clip group", start, run_len, 3)
+                + f'<span id="grp-{cut.id}-in">{escape(cut.group)}</span></div>'
+            )
+            tweens.append(_fade_in(f"#grp-{cut.id}-in", start + 0.2))
+        if draft:
+            part = parts.get(cut.part)
+            part_name = f"第{cut.part}部 {part.name} ｜ " if part else ""
+            label = f"{part_name}{cut.id} · {_n(length)}s · {MODE_LABEL[cut.mode.value]}"
+            elements.append(
+                _timed("div", f"lbl-{cut.id}", "clip draftlabel", start, length, 4)
+                + f"<span>{escape(label)}</span></div>"
+            )
+            text = spoken_text(cut.narration) if film.settings.narrated else ""
+            if text:
+                elements.append(
+                    _timed("div", f"sub-{cut.id}", "clip sub", start, length, 4)
+                    + f"<p><span>{escape(text)}</span></p></div>"
+                )
+        if cut.voiced is not None and film.settings.narrated:
+            elements.append(
+                f'<audio id="vo-{cut.id}" src="{escape(cut.voiced.audio)}" '
+                f'data-start="{_n(start + VOICE_OFFSET_SEC)}" '
+                f'data-duration="{_n(cut.voiced.audio_sec)}" data-volume="1" '
+                f'data-track-index="5"></audio>'
+            )
+
+    elements += _music(film)
+    body = "\n      ".join(elements)
+    script = "\n      ".join(tweens)
+    return f"""<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>{escape(film.title)}</title>
+    <script src="{GSAP_URL}"></script>
+    <style>{CSS}</style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{_n(film_length(film))}"
+      data-width="1920" data-height="1080">
+      {body}
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {{}};
+      const tl = gsap.timeline({{ paused: true }});
+      {script}
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
+"""
+
+
+def _music(film: Film) -> list[str]:
+    total = film_length(film)
+    voices = voice_intervals(film)
+    tags: list[str] = []
+    for i, cue in enumerate(film.music, start=1):
+        length = cue_length(cue, total)
+        if length <= 0:
+            continue
+        lane = {
+            "version": 1,
+            "lanes": [
+                {
+                    "target": "volume",
+                    "points": [
+                        {"t": t, "v": v} for t, v in duck_points(voices, cue.at_sec, length)
+                    ],
+                }
+            ],
+        }
+        tags.append(
+            f'<audio id="music-{i}" src="{escape(cue.path)}" data-start="{_n(cue.at_sec)}" '
+            f'data-duration="{_n(length)}" data-media-start="{_n(cue.from_sec)}" '
+            f'data-volume="{_n(cue.volume)}" data-fade-in="{_n(cue.fade_in)}" '
+            f'data-fade-out="{_n(cue.fade_out)}" data-track-index="{5 + i}" '
+            f"data-automation='{json.dumps(lane, separators=(',', ':'))}'></audio>"
+        )
+    return tags
+
+
+def _slot(slot: Slot, cut: Cut) -> str:
+    clip = slot.clip
+    sid = f"slot-{clip.id}"
+    timing = (
+        f'data-start="{_n(slot.start)}" data-duration="{_n(slot.duration)}" data-track-index="0"'
+    )
+    if isinstance(clip, AiClip):
+        take = next((t for t in clip.takes if t.id == clip.chosen), None)
+        if take is not None:
+            return (
+                f'<video id="{sid}" class="clip slot" src="{escape(take.path)}" {timing} '
+                f'data-media-start="0" muted playsinline></video>'
+            )
+        if clip.keyframe is not None:
+            return f'<img id="{sid}" class="clip slot" src="{escape(clip.keyframe.path)}" {timing} alt="" />'
+        kind, extra = f"AI映像 · {clip.planned_sec}s", ""
+    elif isinstance(clip, FootageClip):
+        if clip.footage is not None and is_video(clip.footage.path):
+            return (
+                f'<video id="{sid}" class="clip slot" src="{escape(clip.footage.path)}" {timing} '
+                f'data-media-start="0" muted playsinline></video>'
+            )
+        if clip.footage is not None:
+            return f'<img id="{sid}" class="clip slot" src="{escape(clip.footage.path)}" {timing} alt="" />'
+        kind, extra = f"実写（素材待ち） · {clip.planned_sec}s", ""
+    elif isinstance(cut.figure, BarChart) or (cut.on_screen_text and _washi(cut)):
+        return f'<div id="{sid}" class="clip slot placeholder figure-ph" {timing}></div>'
+    else:
+        kind, extra = f"HTMLの図 · {clip.planned_sec}s", " figure-ph"
+    return (
+        f'<div id="{sid}" class="clip slot placeholder{extra}" {timing}><div class="ph-inner">'
+        f'<p class="ph-kind">{escape(kind)}</p><p class="ph-ja">{escape(clip.visual_ja)}</p>'
+        f'<p class="ph-en">{escape(clip.visual_en)}</p><p class="ph-id">{escape(clip.id)}</p>'
+        f"</div></div>"
+    )
+
+
+def _figure_mount(slot: Slot) -> str:
+    clip = slot.clip
+    over = "" if isinstance(clip, FigureClip) else " over"
+    return (
+        f'<div id="fig-{clip.id}" class="clip figure{over}" data-composition-id="fig-{clip.id}" '
+        f'data-composition-src="{figure_path(clip.id)}" data-start="{_n(slot.start)}" '
+        f'data-duration="{_n(slot.duration)}" data-track-index="1" '
+        f'data-width="1920" data-height="1080"></div>'
+    )
+
+
+def _cut_layers(
+    cut: Cut, start: float, length: float, figure_built: bool = False
+) -> tuple[list[str], list[str]]:
+    elements: list[str] = []
+    tweens: list[str] = []
+    fig = None if figure_built else cut.figure
+    if isinstance(fig, BarChart):
+        top = max((b.value for b in fig.bars), default=1.0) or 1.0
+        rows = "".join(
+            f'<div class="bar-row"><span class="bar-label">{escape(b.label)}</span>'
+            f'<div class="bar-track"><div id="bar-{cut.id}-{i}" class="bar" '
+            f'style="width: {round(b.value / top * 100, 1)}%"></div></div>'
+            f'<span class="bar-value">{escape(b.display)}</span></div>'
+            for i, b in enumerate(fig.bars)
+        )
+        note = f'<p class="chart-note">{escape(fig.note)}</p>' if fig.note else ""
+        elements.append(
+            _timed("div", f"chart-{cut.id}", "clip chart", start, length, 1)
+            + f'<div class="chart-inner">{rows}{note}</div></div>'
+        )
+        tweens += [
+            f'tl.from("#bar-{cut.id}-{i}", {{ scaleX: 0, transformOrigin: "left center", '
+            f'duration: 0.8, ease: "power2.out" }}, {_n(start + 0.3 + i * 0.15)});'
+            for i in range(len(fig.bars))
+        ]
+    elif isinstance(fig, Overlay):
+        note = f'<p class="ov-note">{escape(fig.note)}</p>' if fig.note else ""
+        elements.append(
+            _timed("div", f"ov-{cut.id}", "clip overlay", start, length, 2)
+            + f'<div id="ov-{cut.id}-in" class="ov-inner"><p class="ov-text">{escape(fig.text)}</p>'
+            + f"{note}</div></div>"
+        )
+        tweens.append(_fade_in(f"#ov-{cut.id}-in", start + 0.5))
+    if cut.on_screen_text and _washi(cut) and figure_built:
+        pass  # the built figure shows the title text itself
+    elif cut.on_screen_text and _washi(cut):
+        lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
+        many = " many" if len(lines) > TITLE_MAX_LARGE_LINES else ""
+        spans = "".join(
+            f'<span id="ost-{cut.id}-l{i}">{escape(t)}</span>' for i, t in enumerate(lines)
+        )
+        elements.append(
+            _timed("div", f"ost-{cut.id}", f"clip ost on-washi title{many}", start, length, 2)
+            + f"<p>{spans}</p></div>"
+        )
+        tweens += [
+            _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 0.7) for i in range(len(lines))
+        ]
+    elif cut.on_screen_text:
+        elements.append(
+            _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2)
+            + f'<p id="ost-{cut.id}-in">{escape(cut.on_screen_text)}</p></div>'
+        )
+        tweens.append(_fade_in(f"#ost-{cut.id}-in", start + 0.4))
+    if cut.name_tag:
+        elements.append(
+            _timed("div", f"tag-{cut.id}", "clip tag", start, length, 3)
+            + f'<span id="tag-{cut.id}-in">{escape(cut.name_tag)}</span></div>'
+        )
+        tweens.append(_fade_in(f"#tag-{cut.id}-in", start + 0.6))
+    return elements, tweens
+
+
+def _is_still(clip: Clip) -> bool:
+    """A photo or key frame on screen, which gets a slow zoom so it doesn't look frozen."""
+    if isinstance(clip, AiClip):
+        return clip.chosen is None and clip.keyframe is not None
+    if isinstance(clip, FootageClip):
+        return clip.footage is not None and not is_video(clip.footage.path)
+    return False
+
+
+def _washi(cut: Cut) -> str:
+    return " on-washi" if all(isinstance(k, FigureClip) for k in cut.clips) else ""
+
+
+def _group_runs(film: Film, starts: tuple[float, ...]) -> dict[str, float]:
+    """A group heading starts a section that runs until the next heading or the next part.
+
+    Maps the heading's cut id to the section's length.
+    """
+    runs: dict[str, float] = {}
+    current: Cut | None = None
+    for cut, start in zip(film.cuts, starts, strict=True):
+        if cut.group or (current is not None and cut.part != current.part):
+            current = cut if cut.group else None
+        if current is not None:
+            first = starts[film.cuts.index(current)]
+            runs[current.id] = round(start + cut_length(cut, film.settings) - first, 3)
+    return runs
+
+
+def _timed(tag: str, element_id: str, cls: str, start: float, duration: float, track: int) -> str:
+    return (
+        f'<{tag} id="{element_id}" class="{cls}" data-start="{_n(start)}" '
+        f'data-duration="{_n(duration)}" data-track-index="{track}">'
+    )
+
+
+def _fade_in(selector: str, at: float) -> str:
+    return (
+        f'tl.from("{selector}", {{ opacity: 0, y: 24, duration: 0.6, ease: "power2.out" }}, '
+        f"{_n(at)});"
+    )
+
+
+def _n(x: float) -> str:
+    return f"{round(x, 3):g}"

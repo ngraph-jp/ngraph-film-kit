@@ -1,0 +1,11 @@
+{
+  "name": "ngraph-film-kit",
+  "owner": { "name": "NGraph" },
+  "plugins": [
+    {
+      "name": "ngraph-film-kit",
+      "source": "./",
+      "description": "Make a short narrated film with AI, one approved step at a time."
+    }
+  ]
+}

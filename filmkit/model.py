@@ -1,0 +1,208 @@
+"""The film project: everything filmkit knows about one film, saved as film.json."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import NewType
+
+PartNo = NewType("PartNo", int)
+CutId = NewType("CutId", str)
+ClipId = NewType("ClipId", str)
+TakeId = NewType("TakeId", str)
+
+
+class Mode(Enum):
+    STILL = "still"
+    MOTION = "motion"
+    FIGURE = "figure"
+
+
+class Gate(Enum):
+    STYLE = "style"
+    ANIMATIC = "animatic"
+    NARRATION = "narration"
+
+
+@dataclass(frozen=True)
+class Style:
+    """The film's shared look, put in front of every image and video prompt.
+
+    look: camera, light, palette, texture and realism, as one sentence.
+    avoid: what must never appear (text, logos, real faces...), put at the end.
+    """
+
+    look: str
+    avoid: str
+
+
+class MusicUse(Enum):
+    """Whether a track may go in the delivered film."""
+
+    REFERENCE = "reference"  # for internal review only; final renders refuse it
+    CLEARED = "cleared"  # we own it or hold a licence for this use
+
+
+@dataclass(frozen=True)
+class MusicCue:
+    """One music track placed on the film's timeline.
+
+    at_sec: film time it starts. from_sec: where in the file it starts.
+    file_sec: the file's length. length_sec: how long it plays (None: to the end of file or film).
+    """
+
+    path: str
+    use: MusicUse
+    source: str
+    at_sec: float
+    from_sec: float
+    file_sec: float
+    length_sec: float | None = None
+    volume: float = 0.5
+    fade_in: float = 2.0
+    fade_out: float = 3.0
+
+
+@dataclass(frozen=True)
+class Overlay:
+    text: str
+    note: str
+
+
+@dataclass(frozen=True)
+class Bar:
+    label: str
+    value: float
+    display: str
+
+
+@dataclass(frozen=True)
+class BarChart:
+    unit: str
+    bars: tuple[Bar, ...]
+    note: str
+
+
+Figure = Overlay | BarChart
+
+
+@dataclass(frozen=True)
+class Keyframe:
+    path: str
+
+
+@dataclass(frozen=True)
+class Take:
+    id: TakeId
+    path: str
+    prompt: str
+    model: str
+    resolution: str
+    duration_s: int
+    cost_usd: float
+    created_at: str
+
+
+@dataclass(frozen=True)
+class AiClip:
+    id: ClipId
+    planned_sec: int
+    visual_ja: str
+    visual_en: str
+    image_prompt: str | None = None
+    motion_prompt: str | None = None
+    keyframe: Keyframe | None = None
+    takes: tuple[Take, ...] = ()
+    chosen: TakeId | None = None
+
+
+@dataclass(frozen=True)
+class FigureClip:
+    id: ClipId
+    planned_sec: int
+    visual_ja: str
+    visual_en: str
+
+
+@dataclass(frozen=True)
+class Footage:
+    """A licensed photo or video used as-is, with what its licence asks of us.
+
+    credit: the name to show in the end credits; empty when the licence needs none.
+    """
+
+    path: str
+    source_url: str
+    licence: str
+    credit: str
+
+
+@dataclass(frozen=True)
+class FootageClip:
+    """A real place or thing, shown with licensed footage instead of AI video."""
+
+    id: ClipId
+    planned_sec: int
+    visual_ja: str
+    visual_en: str
+    footage: Footage | None = None
+
+
+Clip = AiClip | FigureClip | FootageClip
+
+
+@dataclass(frozen=True)
+class Narration:
+    text_hash: str
+    audio: str
+    audio_sec: float
+
+
+@dataclass(frozen=True)
+class Cut:
+    id: CutId
+    part: PartNo
+    planned_sec: int
+    mode: Mode
+    narration: str
+    on_screen_text: str
+    name_tag: str
+    figure: Figure | None
+    group: str
+    source: str
+    clips: tuple[Clip, ...]
+    voiced: Narration | None = None
+
+
+@dataclass(frozen=True)
+class Part:
+    no: PartNo
+    name: str
+    summary: str
+    question: str
+
+
+@dataclass(frozen=True)
+class Settings:
+    video_model: str = "gemini-omni-1.2-flash"
+    image_model: str = "gemini-nano-banana-2.1"
+    voice: str | None = None
+    resolution: str = "1080p"
+    pause_sec: float = 0.6
+    narrated: bool = True  # False: music and on-screen text only, no voice
+    references_dir: str | None = None  # reference images folder, relative to the workspace
+
+
+@dataclass(frozen=True)
+class Film:
+    title: str
+    parts: tuple[Part, ...]
+    cuts: tuple[Cut, ...]
+    settings: Settings = field(default_factory=Settings)
+    approvals: frozenset[Gate] = frozenset()
+    style: Style | None = None
+    music: tuple[MusicCue, ...] = ()
+    storyboard_source: str | None = None  # path to the storyboard JSON, relative to the workspace
+
+    def ai_clips(self) -> tuple[AiClip, ...]:
+        return tuple(k for c in self.cuts for k in c.clips if isinstance(k, AiClip))

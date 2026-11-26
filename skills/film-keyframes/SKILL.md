@@ -1,0 +1,48 @@
+---
+name: film-keyframes
+description: Make one still image (key frame) per AI shot with Google's image model, starting with a small test batch to check the film's look, then the rest in batches. Use after the style and prompts are written, to test the look on a few shots, or to redo a shot the director rejected.
+---
+
+# Step 3: Key frames
+
+Cheap step: about $0.05 per image (2K, 16:9). Output: `clips/<clip id>/keyframe-NNN.png`, used in the animatic and later as each video clip's first frame. Every image is built from the film's look + the clip's image prompt + the avoid list, so all shots share one look.
+
+Needs the `GEMINI_API_KEY` environment variable (see the Google Cloud setup guide).
+
+Reference images: if the film has a reference folder (`set references_dir <folder>`, one subfolder per clip named after its id), each clip's main reference (file name starting with ★, else the first by name) goes to the model as the base image: the model keeps its real place, layout and subjects and changes the light and colour toward the look. Write that clip's image prompt as what to keep and what to change. Clips without a reference image are made from the prompt alone. Anyone on the film can add images there; nothing else needs updating.
+
+## 1. Test the look first
+
+Before making every key frame, make 2–3 that are hard and different from each other (for example water, fire, a crowd of objects). Show the estimate and ask before running:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" keyframe 1-4-1 3-2-1 5-2-1 --estimate
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" keyframe 1-4-1 3-2-1 5-2-1
+```
+
+Open the images with the user. Ask what feels off: light, colour, realism, composition, anything that shouldn't be there (text, logos, faces). Then fix the cause:
+
+- Wrong for every shot: change the look or the avoid list (`film-style`), then remake the test shots.
+- Wrong for one shot: change that clip's image prompt (`prompt <clip> --image "..."`), then remake that shot.
+
+Repeat until the user likes the test shots. Remaking a shot keeps the earlier image on disk and uses the new one.
+
+## 2. Make the rest, in batches
+
+When the look is agreed, approve the style if not done yet (`approve style`), then make the rest part by part, so the user can review as you go:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" keyframe --part 1 --estimate
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" keyframe --part 1
+```
+
+`--missing` makes every AI shot that has no key frame yet. If a shot fails (for example a safety filter), the others are still saved; reword that shot's prompt and retry it alone.
+
+Each run rebuilds the animatic, so the key frames appear in their slots. Run `cost` for the running total.
+
+## Rules
+
+- Never ask the model for text, numbers, maps or logos: those are HTML.
+- Keep real places generic. Photos, screenshots and video frames may be given to the model as references; the key frame is the model's own image, not a copy.
+
+Then go to `film-animatic`.

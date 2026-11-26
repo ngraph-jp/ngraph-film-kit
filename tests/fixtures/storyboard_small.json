@@ -1,0 +1,37 @@
+{
+  "title": "Sample film",
+  "total_sec": 27,
+  "parts": [
+    {"scene": 1, "name": "Opening", "summary": "Start quiet.", "question": ""},
+    {"scene": 2, "name": "Numbers", "summary": "Why here.", "question": "Can you earn here?"}
+  ],
+  "cuts": [
+    {
+      "id": "1-1", "scene": 1, "clip": 1, "start": 0, "sec": 6, "mode": "静",
+      "narration": "（音楽だけ）", "on_screen_text": "", "name_tag": "",
+      "visual_ja": "雪の朝", "visual_en": "Snowy morning", "chart": null, "source": "", "group": "",
+      "clips": [
+        {"id": "1-1-1", "sec": 6, "kind": "AIで作る", "visual_ja": "雪の朝", "visual_en": "Snowy morning", "reference_image": "", "prompt": ""}
+      ]
+    },
+    {
+      "id": "1-2", "scene": 1, "clip": 2, "start": 6, "sec": 13, "mode": "動",
+      "narration": "人は手を動かした。", "on_screen_text": "", "name_tag": "職人",
+      "visual_ja": "手仕事", "visual_en": "Hands at work", "chart": {"type": "overlay", "text": "全国の51%", "note": "1895年"},
+      "source": "profile 3", "group": "",
+      "clips": [
+        {"id": "1-2-1", "sec": 7, "kind": "AIで作る", "visual_ja": "手", "visual_en": "Hands", "reference_image": "", "prompt": ""},
+        {"id": "1-2-2", "sec": 6, "kind": "AIで作る", "visual_ja": "道具", "visual_en": "Tools", "reference_image": "", "prompt": ""}
+      ]
+    },
+    {
+      "id": "2-1", "scene": 2, "clip": 1, "start": 19, "sec": 8, "mode": "図",
+      "narration": "東京から2時間51分。", "on_screen_text": "", "name_tag": "",
+      "visual_ja": "地図", "visual_en": "Map", "source": "profile 1", "group": "Strategy 1",
+      "chart": {"type": "graph", "unit": "分", "items": [["東京", 171, "2時間51分"], ["大阪", 104, "約1時間44分"]], "note": "from the station"},
+      "clips": [
+        {"id": "2-1-1", "sec": 8, "kind": "編集で作る図", "visual_ja": "地図", "visual_en": "Map", "reference_image": "", "prompt": ""}
+      ]
+    }
+  ]
+}
