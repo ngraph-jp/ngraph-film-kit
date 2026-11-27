@@ -87,3 +87,15 @@ def test_final_accepts_cleared_music(storyboard_raw: dict[str, Any]) -> None:
     )
 
     assert '<audio id="music-1"' in build_animatic(film, draft=False)
+
+
+def test_animatic_ducks_music_to_the_films_duck_level(storyboard_raw: dict[str, Any]) -> None:
+    film = dataclasses.replace(_voiced(storyboard_raw), music=(_cue(at_sec=2.0, from_sec=1.5),))
+    film = dataclasses.replace(film, settings=dataclasses.replace(film.settings, duck_level=0.6))
+
+    html = build_animatic(film, draft=True)
+
+    t = re.search(r'<audio id="music-1"[^>]*>', html).group(0)  # type: ignore[union-attr]
+    lanes = json.loads(re.search(r"data-automation='([^']*)'", t).group(1))  # type: ignore[union-attr]
+    assert {"t": 4.3, "v": 0.6} in lanes["lanes"][0]["points"]
+    assert {"t": 4.3, "v": 0.3} not in lanes["lanes"][0]["points"]

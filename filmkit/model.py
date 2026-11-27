@@ -164,6 +164,7 @@ class Narration:
     text_hash: str
     audio: str
     audio_sec: float
+    voice: str = ""  # the voice that read it; empty for lines voiced before voices were recorded
 
 
 @dataclass(frozen=True)
@@ -197,6 +198,7 @@ class Settings:
     voice: str | None = None
     resolution: str = "1080p"
     pause_sec: float = 0.6
+    duck_level: float = 0.3  # music level under narration, 0..1 (1: no dip)
     narrated: bool = True  # False: music and on-screen text only, no voice
     review_labels: bool = True  # draft only: part, cut id, length and mode in the top right
     clip_marks: bool = True  # draft only: each AI clip marked as AI video or still

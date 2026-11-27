@@ -213,7 +213,10 @@ def _music(film: Film) -> list[str]:
                 {
                     "target": "volume",
                     "points": [
-                        {"t": t, "v": v} for t, v in duck_points(voices, cue.at_sec, length)
+                        {"t": t, "v": v}
+                        for t, v in duck_points(
+                            voices, cue.at_sec, length, duck=film.settings.duck_level
+                        )
                     ],
                 }
             ],

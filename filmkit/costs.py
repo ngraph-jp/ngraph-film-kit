@@ -14,6 +14,7 @@ from pathlib import Path
 LEDGER_FILE = "costs.jsonl"
 
 TTS_USD_PER_CHAR = {
+    "elevenlabs:": 80 / 1_000_000,  # API list price, v4/v3/Multilingual v2; the Free plan bills $0
     "Chirp3-HD": 30 / 1_000_000,
     "Neural2": 16 / 1_000_000,
     "Wavenet": 4 / 1_000_000,

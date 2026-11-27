@@ -28,10 +28,13 @@ def needs_voice(cut: Cut) -> bool:
     return bool(spoken_text(cut.narration))
 
 
-def is_voiced_current(cut: Cut) -> bool:
+def is_voiced_current(cut: Cut, voice: str | None = None) -> bool:
+    """Voiced with the current text and, when a voice is given, by that voice."""
     if not needs_voice(cut):
         return True
-    return cut.voiced is not None and cut.voiced.text_hash == text_hash(cut.narration)
+    if cut.voiced is None or cut.voiced.text_hash != text_hash(cut.narration):
+        return False
+    return voice is None or cut.voiced.voice == voice
 
 
 class NoVoiceChosen(RuntimeError):
@@ -55,7 +58,7 @@ def narrate(workspace: Path, film: Film, speech: Speech) -> Film:
     (workspace / "audio").mkdir(parents=True, exist_ok=True)
     cuts: list[Cut] = []
     for cut in film.cuts:
-        if is_voiced_current(cut) or not needs_voice(cut):
+        if is_voiced_current(cut, voice) or not needs_voice(cut):
             cuts.append(cut)
             continue
         text = spoken_text(cut.narration)
@@ -67,7 +70,8 @@ def narrate(workspace: Path, film: Film, speech: Speech) -> Film:
         )
         cuts.append(
             dataclasses.replace(
-                cut, voiced=Narration(text_hash(cut.narration), rel, round(wav_seconds(data), 3))
+                cut,
+                voiced=Narration(text_hash(cut.narration), rel, round(wav_seconds(data), 3), voice),
             )
         )
     return dataclasses.replace(film, cuts=tuple(cuts))
@@ -83,7 +87,7 @@ def sample_voices(
     folder.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
     for voice in voices:
-        path = folder / f"{voice}.wav"
+        path = folder / f"{voice.replace(':', '_')}.wav"
         path.write_bytes(speech(text, voice))
         log_cost(
             workspace, "narration", voice, "sample", len(text), "chars", tts_cost(voice, len(text))

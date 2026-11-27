@@ -46,6 +46,7 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "image_model": str,
     "resolution": str,
     "pause_sec": float,
+    "duck_level": float,
     "narrated": parse_switch,
     "review_labels": parse_switch,
     "clip_marks": parse_switch,
@@ -54,9 +55,16 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
 
 
 def speech_engine() -> Speech:
-    from filmkit.google_api import synthesize
+    """Google Cloud TTS, or ElevenLabs for voices named elevenlabs:<model>:<voice id>."""
+    from filmkit import elevenlabs_api
+    from filmkit.google_api import synthesize as google_synthesize
 
-    return synthesize
+    def speak(text: str, voice: str) -> bytes:
+        if elevenlabs_api.parse_voice(voice) is not None:
+            return elevenlabs_api.synthesize(text, voice)
+        return google_synthesize(text, voice)
+
+    return speak
 
 
 def image_engine() -> ImageGen:

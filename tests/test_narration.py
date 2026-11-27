@@ -86,3 +86,27 @@ def test_sample_voices_can_read_given_text(tmp_path: Path, storyboard_raw: dict[
     sample_voices(tmp_path, import_storyboard(storyboard_raw), ["v-a"], speech, text="長い文。")
 
     assert speech.calls == [("長い文。", "v-a")]
+
+
+def test_changing_the_voice_redoes_every_line(
+    tmp_path: Path, storyboard_raw: dict[str, Any]
+) -> None:
+    film = narrate(tmp_path, _film(storyboard_raw), FakeSpeech())
+    film = dataclasses.replace(
+        film, settings=dataclasses.replace(film.settings, voice="elevenlabs:eleven_v4:abc")
+    )
+    speech = FakeSpeech()
+
+    film = narrate(tmp_path, film, speech)
+
+    assert [v for _, v in speech.calls] == ["elevenlabs:eleven_v4:abc"] * 2
+    assert film.cuts[1].voiced is not None
+    assert film.cuts[1].voiced.voice == "elevenlabs:eleven_v4:abc"
+
+
+def test_sample_file_names_have_no_colons(tmp_path: Path, storyboard_raw: dict[str, Any]) -> None:
+    paths = sample_voices(
+        tmp_path, _film(storyboard_raw), ["elevenlabs:eleven_v4:abc"], FakeSpeech()
+    )
+
+    assert paths[0].name == "elevenlabs_eleven_v4_abc.wav"
