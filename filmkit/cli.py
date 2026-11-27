@@ -12,15 +12,37 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from filmkit.animatic import ReferenceMusicInFinal, build_animatic
-from filmkit.checks import check_film
-from filmkit.clips import NoKeyframe, VideoGen, choose_take, estimate_clips, make_clips, set_shown
+from filmkit.animatic import NotClearedForFinal, build_animatic
+from filmkit.checks import check_figure_media, check_film
+from filmkit.clips import (
+    NoKeyframe,
+    VideoGen,
+    choose_take,
+    estimate_clips,
+    import_take,
+    make_clips,
+    media_start,
+    set_shown,
+    set_take_start,
+)
 from filmkit.costs import read_ledger, total_usd
-from filmkit.figures import built_figures
+from filmkit.figures import built_figures, figure_path
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
-from filmkit.model import AiClip, ClipId, Film, Footage, Gate, MusicCue, MusicUse, Shown, Style
+from filmkit.model import (
+    AiClip,
+    ClipId,
+    Film,
+    Footage,
+    Gate,
+    MusicCue,
+    MusicUse,
+    Shown,
+    Style,
+    TakeId,
+    TakeUse,
+)
 from filmkit.music import cue_length
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
@@ -89,6 +111,21 @@ def audio_seconds(path: Path) -> float:
     return round(float(out.stdout.strip()), 3)
 
 
+def video_info(path: Path) -> tuple[float, str]:
+    """(seconds, resolution such as 720p) of a video file."""
+    out = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=height:format=duration", "-of", "json", str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )  # fmt: skip
+    info: dict[str, Any] = json.loads(out.stdout)
+    return round(float(info["format"]["duration"]), 3), f"{info['streams'][0]['height']}p"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="filmkit")
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
@@ -142,6 +179,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     ch = sub.add_parser("choose", help="mark which take of a clip the film uses")
     ch.add_argument("clip")
     ch.add_argument("take", help="e.g. take-002")
+    ch.add_argument("--start", type=float, help="imported takes: where in the file to start (s)")
+    ch.add_argument("--rate", type=float, help="imported takes: playback speed (0.5: half speed)")
+    tk = sub.add_parser("take", help="add a video made elsewhere as a take")
+    tsub = tk.add_subparsers(dest="take_command", required=True)
+    tadd = tsub.add_parser("add", help="copy a video into clips/<id>/ as a new take")
+    tadd.add_argument("clip", help="AI clip id, e.g. B-g25")
+    tadd.add_argument("file", type=Path)
+    tadd.add_argument("--source", required=True, help="where it came from and who made it")
+    tadd.add_argument(
+        "--use",
+        required=True,
+        choices=[u.value for u in TakeUse],
+        help="reference: internal review only; cleared: rights clear for the film",
+    )
+    tadd.add_argument("--start", type=float, default=0.0, help="where in the file to start (s)")
+    tadd.add_argument("--rate", type=float, default=1.0, help="playback speed (0.5: half speed)")
+    tadd.add_argument("--model", default="", help="the model that made it")
+    tadd.add_argument("--prompt", default="", help="the prompt it was made with")
+    tadd.add_argument("--prompt-file", type=Path, help="read the prompt from a file")
+    tadd.add_argument("--cost-usd", type=float, default=0.0, help="what making it cost")
+    tadd.add_argument("--choose", action="store_true", help="use it even if a take is chosen")
     mus = sub.add_parser("music", help="add, list or clear music cues")
     msub = mus.add_subparsers(dest="music_command", required=True)
     madd = msub.add_parser("add", help="copy a track into the film folder and place it")
@@ -221,7 +279,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.workers,
         )
     if args.command == "choose":
-        return _choose(workspace, args.clip, args.take)
+        return _choose(workspace, args.clip, args.take, args.start, args.rate)
+    if args.command == "take":
+        return _take_add(workspace, args)
     if args.command == "shown":
         return _shown(workspace, args.as_, args.clips)
     if args.command == "music":
@@ -312,7 +372,7 @@ def _check(workspace: Path) -> int:
     if film is None:
         print(f"No {FILM_FILE} in {workspace}.")
         return 1
-    issues = check_film(film)
+    issues = check_film(film) + check_figure_media(film, _figure_html(workspace))
     for issue in issues:
         print(f"  {issue.subject}  {issue.rule.value}: {issue.message}")
     print(f"check NG {len(issues)}")
@@ -327,7 +387,7 @@ def _animatic(workspace: Path, final: bool) -> int:
     write_missing(workspace, hyperframes_files(film.title))
     try:
         html = build_animatic(film, draft=not final, figures=built_figures(workspace))
-    except ReferenceMusicInFinal as e:
+    except NotClearedForFinal as e:
         print(f"Not built: {e}.")
         return 1
     (workspace / "index.html").write_text(html, "utf-8")
@@ -335,12 +395,16 @@ def _animatic(workspace: Path, final: bool) -> int:
     return 0
 
 
+def _figure_html(workspace: Path) -> dict[str, str]:
+    return {i: (workspace / figure_path(i)).read_text("utf-8") for i in built_figures(workspace)}
+
+
 def _approve(workspace: Path, gate: Gate) -> int:
     film = load_film(workspace)
     if film is None:
         print(f"No {FILM_FILE} in {workspace}.")
         return 1
-    issues = check_film(film)
+    issues = check_film(film) + check_figure_media(film, _figure_html(workspace))
     if issues:
         print(f"Not approved: check NG {len(issues)}. Run `check` and fix these first.")
         return 1
@@ -588,18 +652,69 @@ def _shown(workspace: Path, as_: str | None, ids: list[str]) -> int:
     return 0
 
 
-def _choose(workspace: Path, clip_id: str, take_id: str) -> int:
+def _choose(
+    workspace: Path,
+    clip_id: str,
+    take_id: str,
+    start: float | None = None,
+    rate: float | None = None,
+) -> int:
     film = load_film(workspace)
     if film is None:
         print(f"No {FILM_FILE} in {workspace}.")
         return 1
     try:
         film = choose_take(film, clip_id, take_id)
+        if start is not None or rate is not None:
+            take = next(
+                t for k in film.ai_clips() if k.id == clip_id for t in k.takes if t.id == take_id
+            )
+            begin = start if start is not None else media_start(take, 0)
+            film = set_take_start(film, ClipId(clip_id), TakeId(take_id), begin, rate)
     except ValueError as e:
         print(f"Can't choose: {e}")
         return 1
     save_film(workspace, film)
     print(f"{clip_id} uses {take_id}.")
+    _rebuild_animatic(workspace, film)
+    return 0
+
+
+def _take_add(workspace: Path, args: argparse.Namespace) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    file: Path = args.file
+    if not file.is_file():
+        print(f"Not added: no such file: {file}")
+        return 1
+    prompt: str = args.prompt_file.read_text("utf-8").strip() if args.prompt_file else args.prompt
+    seconds, resolution = video_info(file)
+    try:
+        film, take = import_take(
+            workspace,
+            film,
+            ClipId(args.clip),
+            file,
+            source=args.source,
+            use=TakeUse(args.use),
+            start_sec=args.start,
+            rate=args.rate,
+            duration_s=seconds,
+            resolution=resolution,
+            model=args.model,
+            prompt=prompt,
+            cost_usd=args.cost_usd,
+            choose=args.choose,
+        )
+    except ValueError as e:
+        print(f"Not added: {e}")
+        return 1
+    save_film(workspace, film)
+    chosen = next(k.chosen for k in film.ai_clips() if k.id == args.clip)
+    used = "in use" if chosen == take.id else f"{chosen} stays in use"
+    print(f"{args.clip}: {take.path} ({seconds:g}s, {resolution}, {args.use}; {used}).")
     _rebuild_animatic(workspace, film)
     return 0
 

@@ -7,9 +7,10 @@ timeline is built once and only the slot contents change. Figures, numbers and t
 from __future__ import annotations
 
 import json
+from collections.abc import Container
 from html import escape
 
-from filmkit.clips import head_trim
+from filmkit.clips import media_start, playback_rate
 from filmkit.figures import figure_path
 from filmkit.footage import is_video
 from filmkit.model import (
@@ -20,10 +21,14 @@ from filmkit.model import (
     FigureClip,
     Film,
     FootageClip,
+    Imported,
     MusicUse,
     Overlay,
     Shown,
     Take,
+    TakeUse,
+    Transition,
+    TransitionKind,
 )
 from filmkit.music import VOICE_OFFSET_SEC, cue_length, duck_points, voice_intervals
 from filmkit.narration import spoken_text
@@ -32,7 +37,15 @@ from filmkit.timeline import Slot, clip_slots, cut_length, cut_starts, film_leng
 GSAP_URL = "https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"
 
 
-class ReferenceMusicInFinal(ValueError):
+class NotClearedForFinal(ValueError):
+    """Material marked for reference only, which the delivered film can't use."""
+
+
+class ReferenceMusicInFinal(NotClearedForFinal):
+    pass
+
+
+class ReferenceTakeInFinal(NotClearedForFinal):
     pass
 
 
@@ -75,21 +88,21 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .ov-note { font-size: 30px; margin-top: 14px; opacity: 0.75; }
 .ost { z-index: 11; display: flex; align-items: center; justify-content: center; }
 .ost p { font-family: var(--display); font-size: 72px; color: var(--washi); max-width: 1760px;
-  text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); padding: 64px 168px;
-  background: radial-gradient(ellipse closest-side, rgba(20, 22, 26, 0.78) 0%, rgba(20, 22, 26, 0.7) 72%,
-  rgba(20, 22, 26, 0) 100%); }
+  text-align: center; line-height: 1.5; padding: 64px 168px;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85), 0 0 36px rgba(0, 0, 0, 0.55); }
 .ost p span.line { display: block; }
-.ost.on-washi p { color: var(--ink); text-shadow: none; background: none; }
+.ost.on-washi p { color: var(--ink); text-shadow: none; }
 .ost.title p { font-size: 132px; line-height: 1.35; }
 .ost.title p span { display: block; }
 .ost.title.many p { font-size: 84px; }
 .tag { z-index: 11; }
 .tag span { position: absolute; right: 144px; bottom: 140px; font-size: 34px; color: var(--washi);
-  border-left: 6px solid var(--amber); padding: 6px 18px; background: rgba(27, 27, 27, 0.72); }
+  border-left: 6px solid var(--amber); padding: 6px 18px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 4px rgba(0, 0, 0, 0.6); }
 .group { z-index: 12; }
 .group span { position: absolute; left: 144px; top: 96px; font-size: 30px; color: var(--washi);
   letter-spacing: 0.15em; border-left: 6px solid var(--amber); padding: 8px 18px;
-  background: rgba(27, 27, 27, 0.6); }
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 4px rgba(0, 0, 0, 0.6); }
 .draftlabel { z-index: 20; }
 .draftlabel span { position: absolute; right: 48px; top: 36px; font-family: "JetBrains Mono", monospace;
   font-size: 22px; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 6px 14px; }
@@ -97,6 +110,11 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .clipmark span { position: absolute; left: 48px; top: 36px; font-size: 22px; color: #fff;
   padding: 6px 14px; background: rgba(0, 0, 0, 0.55); border-left: 6px solid var(--amber); }
 .clipmark.still span { border-left-color: var(--washi); }
+.transition { z-index: 15; pointer-events: none; }
+.transition.dip { background: #000; }
+.transition.flash { background: #fff; }
+.transition.glitch .band { position: absolute; left: -40px; width: 2000px; mix-blend-mode: screen;
+  opacity: 0; }
 .sub { z-index: 20; }
 .sub p { position: absolute; left: 160px; width: 1600px; bottom: 64px; text-align: center;
   font-size: 36px; color: #fff; }
@@ -110,11 +128,16 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
     figures: clip ids with a built figure file, mounted in place of (figure clips) or over
     (AI and footage clips) the clip. A cut with one leaves its number and title to the figure.
 
-    A final build refuses music marked for reference only.
+    A final build refuses music and takes marked for reference only.
     """
     if not draft and any(c.use is MusicUse.REFERENCE for c in film.music):
         raise ReferenceMusicInFinal(
             "music marked 'reference' can't go in the final film; replace it or mark it cleared"
+        )
+    if not draft and (held := reference_takes_in_use(film)):
+        raise ReferenceTakeInFinal(
+            f"takes marked 'reference' can't go in the final film: {', '.join(held)}; "
+            "choose a cleared take"
         )
     elements: list[str] = []
     tweens: list[str] = []
@@ -138,6 +161,10 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                     f'tl.fromTo("#slot-{slot.clip.id}", {{ scale: 1 }}, '
                     f'{{ scale: 1.06, duration: {_n(slot.duration)}, ease: "none" }}, {_n(slot.start)});'
                 )
+        if cut.transition is not None:
+            el, tw = _transition_layers(cut, cut.transition, start, built)
+            elements += el
+            tweens += tw
         el, tw = _cut_layers(cut, start, length, figure_built=bool(built))
         elements += el
         tweens += tw
@@ -199,6 +226,17 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
 """
 
 
+def reference_takes_in_use(film: Film) -> tuple[str, ...]:
+    """Clip ids whose take in use is an imported take marked for reference only."""
+    return tuple(
+        k.id
+        for k in film.ai_clips()
+        if (t := _take_used(k)) is not None
+        and isinstance(t.origin, Imported)
+        and t.origin.use is TakeUse.REFERENCE
+    )
+
+
 def _music(film: Film) -> list[str]:
     total = film_length(film)
     voices = voice_intervals(film)
@@ -240,9 +278,11 @@ def _slot(slot: Slot, cut: Cut) -> str:
     if isinstance(clip, AiClip):
         take = _take_used(clip)
         if take is not None:
+            rate = playback_rate(take)
+            speed = "" if rate == 1 else f'data-playback-rate="{_n(rate)}" '
             return (
                 f'<video id="{sid}" class="clip slot" src="{escape(take.path)}" {timing} '
-                f'data-media-start="{_n(head_trim(take.duration_s, slot.duration))}" '
+                f'data-media-start="{_n(media_start(take, slot.duration))}" {speed}'
                 f"muted playsinline></video>"
             )
         if clip.keyframe is not None:
@@ -353,6 +393,68 @@ def _cut_layers(
         )
         tweens.append(_fade_in(f"#tag-{cut.id}-in", start + 0.6))
     return elements, tweens
+
+
+GLITCH_BANDS = (  # top, height, colour, x shift: a fixed pattern, so every build is the same
+    (120, 46, "rgba(0, 255, 255, 0.55)", -36),
+    (310, 18, "rgba(255, 0, 170, 0.6)", 28),
+    (520, 72, "rgba(0, 255, 120, 0.35)", -18),
+    (760, 24, "rgba(255, 0, 170, 0.5)", 42),
+    (930, 54, "rgba(0, 200, 255, 0.45)", -30),
+)
+SHAKE_X = (14, -10, 8, -5, 0)
+
+
+def _transition_layers(
+    cut: Cut, tr: Transition, start: float, built: Container[str]
+) -> tuple[list[str], list[str]]:
+    """An overlay across the boundary into the cut: half before it, half after (from 0 for the
+    first cut). A glitch also shakes the cut's first clip."""
+    half = tr.sec / 2
+    begin = max(0.0, start - half)
+    end = start + half
+    tid = f"tr-{cut.id}"
+    opened = f'<div id="{tid}" class="clip transition {tr.kind.value}" data-start="{_n(begin)}" '
+    opened += f'data-duration="{_n(end - begin)}" data-track-index="13">'
+    if tr.kind is TransitionKind.GLITCH:
+        bands = "".join(
+            f'<div id="{tid}-b{i}" class="band" style="top: {top}px; height: {h}px; '
+            f'background: {colour}"></div>'
+            for i, (top, h, colour, _) in enumerate(GLITCH_BANDS)
+        )
+        tweens: list[str] = []
+        step = tr.sec / len(SHAKE_X)
+        for i, (_, _, _, dx) in enumerate(GLITCH_BANDS):
+            at = begin + (i % 3) * step
+            tweens.append(
+                f'tl.fromTo("#{tid}-b{i}", {{ opacity: 0, x: 0 }}, {{ opacity: 1, x: {dx}, '
+                f'duration: {_n(step)}, ease: "steps(2)", yoyo: true, repeat: 1 }}, {_n(at)});'
+            )
+        first = cut.clips[0]
+        target = (
+            f"#fig-{first.id}"
+            if first.id in built and isinstance(first, FigureClip)
+            else (f"#slot-{first.id}")
+        )
+        for i, dx in enumerate(SHAKE_X):
+            tweens.append(
+                f'tl.to("{target}", {{ x: {dx}, duration: {_n(step)}, ease: "steps(1)" }}, '
+                f"{_n(start + i * step)});"
+            )
+        return [opened + bands + "</div>"], tweens
+    if begin < start:
+        tweens = [
+            f'tl.fromTo("#{tid}", {{ opacity: 0 }}, {{ opacity: 1, duration: {_n(start - begin)}, '
+            f'ease: "power1.in" }}, {_n(begin)});',
+            f'tl.to("#{tid}", {{ opacity: 0, duration: {_n(half)}, ease: "expo.out" }}, '
+            f"{_n(start)});",
+        ]
+    else:
+        tweens = [
+            f'tl.fromTo("#{tid}", {{ opacity: 1 }}, {{ opacity: 0, duration: {_n(half)}, '
+            f'ease: "expo.out" }}, {_n(start)});'
+        ]
+    return [opened + "</div>"], tweens
 
 
 SHOWN_MARK = {Shown.VIDEO: "AI動画", Shown.STILL: "静止画"}

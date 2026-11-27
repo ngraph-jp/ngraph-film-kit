@@ -58,6 +58,22 @@ Making a clip again keeps every earlier take. A clip's first take is used; to us
 
 Each run and each choice rebuilds the animatic. Run `cost` for the running total; every clip is logged in `costs.jsonl` as it lands.
 
+## Takes made elsewhere
+
+A video made outside filmkit (by another tool, or by a co-director's own pipeline) is added as a take, with how it was made:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" take add B-g25 "<path>/g25.mp4" \
+  --source "Second cut, clip g25, made by the co-director" --use reference --start 0.5 \
+  --model gemini-omni-1.2-flash --prompt-file "<path>/g25-prompt.txt" --cost-usd 0.56
+```
+
+- `--use reference` is for review only: `animatic --final` refuses a take marked reference while it is in use. Use `cleared` only when its rights are clear for the film (for example, it isn't a near-copy of someone else's video).
+- `--start` is where in the file the clip begins (imported takes have no handles). `--rate` plays it slower or faster (0.5 is half speed, so 4 s of video fills 8 s; Hyperframes plays 0.1–10). Change either later with `choose <clip> <take> --start <seconds> --rate <speed>`.
+- `--cost-usd` goes into `costs.jsonl` once (step `clip-import`), so the running total includes what the take cost to make.
+- The file is copied to `clips/<clip id>/take-NNN.mp4`. It is used only if the clip has no take yet; pass `--choose` to use it anyway. A redrawn version is another `take add` on the same clip id, so the old take stays.
+- `check` flags a take that runs out before its slot ends (`take_too_short`), and a figure that shows a clip through anything but its take in use or its key frame (`figure_media_not_in_use`).
+
 ## Rules
 
 - Never ask the model for text, numbers, maps or logos: those are HTML, laid over the clip.
