@@ -47,3 +47,13 @@ def test_samples_and_cost_total(ws: Path, capsys: pytest.CaptureFixture[str]) ->
 
 def test_set_rejects_unknown_setting(ws: Path) -> None:
     assert cli.main(["--workspace", str(ws), "set", "colour", "red"]) == 1
+
+
+def test_set_duck_level_is_saved(ws: Path) -> None:
+    from filmkit.store import load_film
+
+    assert cli.main(["--workspace", str(ws), "set", "duck_level", "0.6"]) == 0
+
+    film = load_film(ws)
+    assert film is not None
+    assert film.settings.duck_level == 0.6

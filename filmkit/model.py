@@ -18,6 +18,13 @@ class Mode(Enum):
     FIGURE = "figure"
 
 
+class Shown(Enum):
+    """How an AI clip appears in the film."""
+
+    VIDEO = "video"  # an AI video take made from the key frame
+    STILL = "still"  # the key frame itself, held with a slow push-in
+
+
 class Gate(Enum):
     STYLE = "style"
     ANIMATIC = "animatic"
@@ -114,6 +121,7 @@ class AiClip:
     keyframe: Keyframe | None = None
     takes: tuple[Take, ...] = ()
     chosen: TakeId | None = None
+    shown: Shown = Shown.VIDEO
 
 
 @dataclass(frozen=True)
@@ -156,6 +164,7 @@ class Narration:
     text_hash: str
     audio: str
     audio_sec: float
+    voice: str = ""  # the voice that read it; empty for lines voiced before voices were recorded
 
 
 @dataclass(frozen=True)
@@ -189,7 +198,10 @@ class Settings:
     voice: str | None = None
     resolution: str = "1080p"
     pause_sec: float = 0.6
+    duck_level: float = 0.3  # music level under narration, 0..1 (1: no dip)
     narrated: bool = True  # False: music and on-screen text only, no voice
+    review_labels: bool = True  # draft only: part, cut id, length and mode in the top right
+    clip_marks: bool = True  # draft only: each AI clip marked as AI video or still
     references_dir: str | None = None  # reference images folder, relative to the workspace
 
 
@@ -206,3 +218,6 @@ class Film:
 
     def ai_clips(self) -> tuple[AiClip, ...]:
         return tuple(k for c in self.cuts for k in c.clips if isinstance(k, AiClip))
+
+    def video_clips(self) -> tuple[AiClip, ...]:
+        return tuple(k for k in self.ai_clips() if k.shown is Shown.VIDEO)

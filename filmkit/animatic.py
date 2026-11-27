@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from html import escape
 
+from filmkit.clips import head_trim
 from filmkit.figures import figure_path
 from filmkit.footage import is_video
 from filmkit.model import (
@@ -21,6 +22,8 @@ from filmkit.model import (
     FootageClip,
     MusicUse,
     Overlay,
+    Shown,
+    Take,
 )
 from filmkit.music import VOICE_OFFSET_SEC, cue_length, duck_points, voice_intervals
 from filmkit.narration import spoken_text
@@ -71,15 +74,18 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .ov-text { font-family: var(--display); font-size: 80px; line-height: 1.2; }
 .ov-note { font-size: 30px; margin-top: 14px; opacity: 0.75; }
 .ost { z-index: 11; display: flex; align-items: center; justify-content: center; }
-.ost p { font-family: var(--display); font-size: 72px; color: var(--washi); max-width: 1500px;
-  text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); }
-.ost.on-washi p { color: var(--ink); text-shadow: none; }
+.ost p { font-family: var(--display); font-size: 72px; color: var(--washi); max-width: 1760px;
+  text-align: center; line-height: 1.5; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); padding: 64px 168px;
+  background: radial-gradient(ellipse closest-side, rgba(20, 22, 26, 0.78) 0%, rgba(20, 22, 26, 0.7) 72%,
+  rgba(20, 22, 26, 0) 100%); }
+.ost p span.line { display: block; }
+.ost.on-washi p { color: var(--ink); text-shadow: none; background: none; }
 .ost.title p { font-size: 132px; line-height: 1.35; }
 .ost.title p span { display: block; }
 .ost.title.many p { font-size: 84px; }
 .tag { z-index: 11; }
 .tag span { position: absolute; right: 144px; bottom: 140px; font-size: 34px; color: var(--washi);
-  border-left: 6px solid var(--amber); padding: 6px 0 6px 18px; background: rgba(27, 27, 27, 0.5); }
+  border-left: 6px solid var(--amber); padding: 6px 18px; background: rgba(27, 27, 27, 0.72); }
 .group { z-index: 12; }
 .group span { position: absolute; left: 144px; top: 96px; font-size: 30px; color: var(--washi);
   letter-spacing: 0.15em; border-left: 6px solid var(--amber); padding: 8px 18px;
@@ -87,6 +93,10 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .draftlabel { z-index: 20; }
 .draftlabel span { position: absolute; right: 48px; top: 36px; font-family: "JetBrains Mono", monospace;
   font-size: 22px; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 6px 14px; }
+.clipmark { z-index: 20; }
+.clipmark span { position: absolute; left: 48px; top: 36px; font-size: 22px; color: #fff;
+  padding: 6px 14px; background: rgba(0, 0, 0, 0.55); border-left: 6px solid var(--amber); }
+.clipmark.still span { border-left-color: var(--washi); }
 .sub { z-index: 20; }
 .sub p { position: absolute; left: 160px; width: 1600px; bottom: 64px; text-align: center;
   font-size: 36px; color: #fff; }
@@ -121,6 +131,8 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 if isinstance(slot.clip, FigureClip):
                     continue
             elements.append(_slot(slot, cut))
+            if draft and film.settings.clip_marks and isinstance(slot.clip, AiClip):
+                elements.append(_clip_mark(slot))
             if _is_still(slot.clip):
                 tweens.append(
                     f'tl.fromTo("#slot-{slot.clip.id}", {{ scale: 1 }}, '
@@ -136,7 +148,7 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 + f'<span id="grp-{cut.id}-in">{escape(cut.group)}</span></div>'
             )
             tweens.append(_fade_in(f"#grp-{cut.id}-in", start + 0.2))
-        if draft:
+        if draft and film.settings.review_labels:
             part = parts.get(cut.part)
             part_name = f"第{cut.part}部 {part.name} ｜ " if part else ""
             label = f"{part_name}{cut.id} · {_n(length)}s · {MODE_LABEL[cut.mode.value]}"
@@ -144,6 +156,7 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 _timed("div", f"lbl-{cut.id}", "clip draftlabel", start, length, 4)
                 + f"<span>{escape(label)}</span></div>"
             )
+        if draft:
             text = spoken_text(cut.narration) if film.settings.narrated else ""
             if text:
                 elements.append(
@@ -200,7 +213,10 @@ def _music(film: Film) -> list[str]:
                 {
                     "target": "volume",
                     "points": [
-                        {"t": t, "v": v} for t, v in duck_points(voices, cue.at_sec, length)
+                        {"t": t, "v": v}
+                        for t, v in duck_points(
+                            voices, cue.at_sec, length, duck=film.settings.duck_level
+                        )
                     ],
                 }
             ],
@@ -222,11 +238,12 @@ def _slot(slot: Slot, cut: Cut) -> str:
         f'data-start="{_n(slot.start)}" data-duration="{_n(slot.duration)}" data-track-index="0"'
     )
     if isinstance(clip, AiClip):
-        take = next((t for t in clip.takes if t.id == clip.chosen), None)
+        take = _take_used(clip)
         if take is not None:
             return (
                 f'<video id="{sid}" class="clip slot" src="{escape(take.path)}" {timing} '
-                f'data-media-start="0" muted playsinline></video>'
+                f'data-media-start="{_n(head_trim(take.duration_s, slot.duration))}" '
+                f"muted playsinline></video>"
             )
         if clip.keyframe is not None:
             return f'<img id="{sid}" class="clip slot" src="{escape(clip.keyframe.path)}" {timing} alt="" />'
@@ -311,6 +328,18 @@ def _cut_layers(
         tweens += [
             _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 0.7) for i in range(len(lines))
         ]
+    elif "／" in cut.on_screen_text:
+        lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
+        spans = "".join(
+            f'<span id="ost-{cut.id}-l{i}" class="line">{escape(t)}</span>'
+            for i, t in enumerate(lines)
+        )
+        elements.append(
+            _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2) + f"<p>{spans}</p></div>"
+        )
+        tweens += [
+            _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 1.2) for i in range(len(lines))
+        ]
     elif cut.on_screen_text:
         elements.append(
             _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2)
@@ -326,10 +355,35 @@ def _cut_layers(
     return elements, tweens
 
 
+SHOWN_MARK = {Shown.VIDEO: "AI動画", Shown.STILL: "静止画"}
+
+
+def _clip_mark(slot: Slot) -> str:
+    clip = slot.clip
+    assert isinstance(clip, AiClip)
+    return (
+        _timed(
+            "div",
+            f"mark-{clip.id}",
+            f"clip clipmark {clip.shown.value}",
+            slot.start,
+            slot.duration,
+            4,
+        )
+        + f"<span>{SHOWN_MARK[clip.shown]} · {escape(clip.id)}</span></div>"
+    )
+
+
+def _take_used(clip: AiClip) -> Take | None:
+    if clip.shown is Shown.STILL:
+        return None
+    return next((t for t in clip.takes if t.id == clip.chosen), None)
+
+
 def _is_still(clip: Clip) -> bool:
     """A photo or key frame on screen, which gets a slow zoom so it doesn't look frozen."""
     if isinstance(clip, AiClip):
-        return clip.chosen is None and clip.keyframe is not None
+        return _take_used(clip) is None and clip.keyframe is not None
     if isinstance(clip, FootageClip):
         return clip.footage is not None and not is_video(clip.footage.path)
     return False
@@ -340,19 +394,24 @@ def _washi(cut: Cut) -> str:
 
 
 def _group_runs(film: Film, starts: tuple[float, ...]) -> dict[str, float]:
-    """A group heading starts a section that runs until the next heading or the next part.
+    """A group heading starts a section that runs until the next heading, the next part, or a
+    pause (a cut with nothing on it: no narration, text, name tag or number).
 
     Maps the heading's cut id to the section's length.
     """
     runs: dict[str, float] = {}
     current: Cut | None = None
     for cut, start in zip(film.cuts, starts, strict=True):
-        if cut.group or (current is not None and cut.part != current.part):
+        if cut.group or _is_pause(cut) or (current is not None and cut.part != current.part):
             current = cut if cut.group else None
         if current is not None:
             first = starts[film.cuts.index(current)]
             runs[current.id] = round(start + cut_length(cut, film.settings) - first, 3)
     return runs
+
+
+def _is_pause(cut: Cut) -> bool:
+    return not (cut.narration or cut.on_screen_text or cut.name_tag or cut.figure or cut.group)
 
 
 def _timed(tag: str, element_id: str, cls: str, start: float, duration: float, track: int) -> str:

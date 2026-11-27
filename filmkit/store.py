@@ -31,6 +31,7 @@ from filmkit.model import (
     Part,
     PartNo,
     Settings,
+    Shown,
     Style,
     Take,
     TakeId,
@@ -68,7 +69,10 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "voice": s.voice,
             "resolution": s.resolution,
             "pause_sec": s.pause_sec,
+            "duck_level": s.duck_level,
             "narrated": s.narrated,
+            "review_labels": s.review_labels,
+            "clip_marks": s.clip_marks,
             "references_dir": s.references_dir,
         },
         "storyboard_source": film.storyboard_source,
@@ -134,6 +138,7 @@ def _cut_to_dict(c: Cut) -> dict[str, Any]:
             "text_hash": c.voiced.text_hash,
             "audio": c.voiced.audio,
             "audio_sec": c.voiced.audio_sec,
+            "voice": c.voiced.voice,
         },
         "clips": [_clip_to_dict(k) for k in c.clips],
     }
@@ -153,7 +158,9 @@ def _cut_from_dict(d: dict[str, Any]) -> Cut:
         group=d["group"],
         source=d["source"],
         clips=tuple(_clip_from_dict(k) for k in d["clips"]),
-        voiced=None if v is None else Narration(v["text_hash"], v["audio"], v["audio_sec"]),
+        voiced=None
+        if v is None
+        else Narration(v["text_hash"], v["audio"], v["audio_sec"], v.get("voice", "")),
     )
 
 
@@ -228,6 +235,7 @@ def _clip_to_dict(k: Clip) -> dict[str, Any]:
             for t in k.takes
         ],
         "chosen": k.chosen,
+        "shown": k.shown.value,
     }
 
 
@@ -263,6 +271,7 @@ def _clip_from_dict(d: dict[str, Any]) -> Clip:
             for t in d["takes"]
         ),
         chosen=None if d["chosen"] is None else TakeId(d["chosen"]),
+        shown=Shown(d.get("shown", Shown.VIDEO.value)),
     )
 
 

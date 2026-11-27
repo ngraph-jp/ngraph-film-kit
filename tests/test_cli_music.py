@@ -109,3 +109,36 @@ def test_final_animatic_with_reference_music_is_refused(
 
     assert cli.main(["--workspace", str(ws), "animatic", "--final"]) == 1
     assert "can't go in the final film" in capsys.readouterr().out
+
+
+def test_music_add_takes_its_fades_for_a_splice(ws: Path, tmp_path: Path) -> None:
+    base = ["--workspace", str(ws), "music", "add", str(_song(tmp_path))]
+    cli.main(
+        [*base, "--use", "reference", "--source", "Suno", "--fade-in", "0", "--fade-out", "0.08"]
+    )
+
+    film = load_film(ws)
+    assert film is not None
+    [cue] = film.music
+    assert (cue.fade_in, cue.fade_out) == (0.0, 0.08)
+
+
+def test_music_add_keeps_the_usual_fades_by_default(ws: Path, tmp_path: Path) -> None:
+    cli.main(
+        [
+            "--workspace",
+            str(ws),
+            "music",
+            "add",
+            str(_song(tmp_path)),
+            "--use",
+            "reference",
+            "--source",
+            "Suno",
+        ]
+    )
+
+    film = load_film(ws)
+    assert film is not None
+    [cue] = film.music
+    assert (cue.fade_in, cue.fade_out) == (2.0, 3.0)

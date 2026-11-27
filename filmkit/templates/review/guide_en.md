@@ -29,14 +29,15 @@ To see the storyboard next to its images, open `storyboard.html` in the film fol
    - the look of the whole film
    - a shot's image or motion prompt
    - remaking a key frame (say what's wrong)
+   - whether an AI shot becomes an AI video or stays a still (the storyboard page marks each one "AI video" or "still")
    - music (which track, from where, how loud)
    - approvals (for example "animatic approved", "narration approved")
 
 ## Rules when editing the storyboard
 
-- An AI clip is 3–15 whole seconds. A figure stays at least 5 seconds. A cut's clips add up to the cut's length.
+- An AI clip is 2–15 whole seconds. A figure stays at least 5 seconds. A cut's clips add up to the cut's length.
 - Narration runs at most 5 Japanese characters per second.
-- On a figure card, on-screen text split with 「／」 appears one line at a time.
+- On-screen text split with 「／」 appears one line at a time, on a figure card or over footage.
 - One number per cut, always with a national value or rank beside it.
 - Don't change a clip's id (such as `3-2-1`). Give a new clip a new id.
 

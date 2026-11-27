@@ -14,12 +14,13 @@ from typing import Any
 
 from filmkit.animatic import ReferenceMusicInFinal, build_animatic
 from filmkit.checks import check_film
+from filmkit.clips import NoKeyframe, VideoGen, choose_take, estimate_clips, make_clips, set_shown
 from filmkit.costs import read_ledger, total_usd
 from filmkit.figures import built_figures
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
-from filmkit.model import AiClip, ClipId, Film, Footage, Gate, MusicCue, MusicUse, Style
+from filmkit.model import AiClip, ClipId, Film, Footage, Gate, MusicCue, MusicUse, Shown, Style
 from filmkit.music import cue_length
 from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
 from filmkit.project_files import hyperframes_files, write_missing
@@ -45,21 +46,37 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "image_model": str,
     "resolution": str,
     "pause_sec": float,
+    "duck_level": float,
     "narrated": parse_switch,
+    "review_labels": parse_switch,
+    "clip_marks": parse_switch,
     "references_dir": str,
 }
 
 
 def speech_engine() -> Speech:
-    from filmkit.google_api import synthesize
+    """Google Cloud TTS, or ElevenLabs for voices named elevenlabs:<model>:<voice id>."""
+    from filmkit import elevenlabs_api
+    from filmkit.google_api import synthesize as google_synthesize
 
-    return synthesize
+    def speak(text: str, voice: str) -> bytes:
+        if elevenlabs_api.parse_voice(voice) is not None:
+            return elevenlabs_api.synthesize(text, voice)
+        return google_synthesize(text, voice)
+
+    return speak
 
 
 def image_engine() -> ImageGen:
     from filmkit.google_api import generate_image
 
     return generate_image
+
+
+def video_engine() -> VideoGen:
+    from filmkit.google_api import generate_video
+
+    return generate_video
 
 
 def audio_seconds(path: Path) -> float:
@@ -107,6 +124,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     kf.add_argument("--missing", action="store_true", help="every AI clip without a key frame")
     kf.add_argument("--estimate", action="store_true", help="show count and cost, make nothing")
     kf.add_argument("--workers", type=int, default=3, help="images made at the same time")
+    cl = sub.add_parser("clip", help="make video takes from key frames (Gemini Omni)")
+    cl.add_argument("clips", nargs="*", help="clip ids, e.g. 1-4-1 3-2-1")
+    cl.add_argument("--part", type=int, help="every AI clip in this part")
+    cl.add_argument("--missing", action="store_true", help="every AI clip without a take")
+    cl.add_argument("--resolution", default="720p", choices=["360p", "720p", "1080p", "4k"])
+    cl.add_argument("--estimate", action="store_true", help="show count and cost, make nothing")
+    cl.add_argument("--workers", type=int, default=3, help="clips made at the same time")
+    sh = sub.add_parser("shown", help="show AI clips as an AI video or as a still key frame")
+    sh.add_argument("as_", nargs="?", choices=["video", "still"], metavar="video|still")
+    sh.add_argument("clips", nargs="*", help="clip ids, e.g. 1-4-1 3-2-1")
+    ch = sub.add_parser("choose", help="mark which take of a clip the film uses")
+    ch.add_argument("clip")
+    ch.add_argument("take", help="e.g. take-002")
     mus = sub.add_parser("music", help="add, list or clear music cues")
     msub = mus.add_subparsers(dest="music_command", required=True)
     madd = msub.add_parser("add", help="copy a track into the film folder and place it")
@@ -128,6 +158,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     madd.add_argument("--length", type=float, help="how long it plays (default: to the end)")
     madd.add_argument("--volume", type=float, default=0.5)
+    madd.add_argument(
+        "--fade-in", type=float, default=2.0, help="seconds; short (e.g. 0.05) to splice a track"
+    )
+    madd.add_argument("--fade-out", type=float, default=3.0, help="seconds")
     msub.add_parser("list", help="show the music cues")
     msub.add_parser("clear", help="remove all music cues")
     ftg = sub.add_parser("footage", help="attach licensed real footage to 【実写】 clips")
@@ -171,6 +205,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _keyframe(
             workspace, args.clips, args.part, args.missing, args.estimate, args.workers
         )
+    if args.command == "clip":
+        return _clip(
+            workspace,
+            args.clips,
+            args.part,
+            args.missing,
+            args.resolution,
+            args.estimate,
+            args.workers,
+        )
+    if args.command == "choose":
+        return _choose(workspace, args.clip, args.take)
+    if args.command == "shown":
+        return _shown(workspace, args.as_, args.clips)
     if args.command == "music":
         if args.music_command == "add":
             return _music_add(workspace, args)
@@ -443,6 +491,106 @@ def _keyframe(
     return 1 if failed else 0
 
 
+def _clip(
+    workspace: Path,
+    ids: list[str],
+    part: int | None,
+    missing: bool,
+    resolution: str,
+    estimate: bool,
+    workers: int,
+) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    if not ids and part is None and not missing:
+        print("Choose clips: ids (e.g. 1-4-1 3-2-1), --part N, or --missing.")
+        return 1
+    try:
+        chosen = select_clips(film, ids=ids, part=part)
+    except ValueError as e:
+        print(f"Can't make clips: {e}")
+        return 1
+    stills = {k.id for k in film.ai_clips() if k.shown is Shown.STILL}
+    if ids and stills & set(chosen):
+        named = " ".join(i for i in chosen if i in stills)
+        print(f"Shown as stills, so no video is made: {named}. To make one: shown video {named}")
+        return 1
+    chosen = tuple(i for i in chosen if i not in stills)
+    if missing:
+        has_take = {k.id for k in film.ai_clips() if k.takes}
+        chosen = tuple(i for i in chosen if i not in has_take)
+    count, seconds, usd = estimate_clips(film, chosen, resolution)
+    print(f"{count} clips, {seconds} s at {resolution}, about ${usd:.2f}: {' '.join(chosen)}")
+    if estimate or not chosen:
+        return 0
+    try:
+        film, failed = make_clips(
+            workspace,
+            film,
+            chosen,
+            video_engine(),
+            resolution,
+            workers,
+            on_take=lambda f: save_film(workspace, f),
+        )
+    except NoKeyframe as e:
+        print(f"Can't make clips: {e}")
+        return 1
+    save_film(workspace, film)
+    for clip_id, error in failed.items():
+        print(f"  failed {clip_id}: {error}")
+    print(f"Made {count - len(failed)} of {count}.")
+    _rebuild_animatic(workspace, film)
+    _cost(workspace)
+    return 1 if failed else 0
+
+
+def _shown(workspace: Path, as_: str | None, ids: list[str]) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    if as_ is None or not ids:
+        for shown in Shown:
+            group = [k.id for k in film.ai_clips() if k.shown is shown]
+            print(f"{shown.value} ({len(group)}): {' '.join(group)}")
+        return 0
+    try:
+        film = set_shown(film, tuple(ClipId(i) for i in ids), Shown(as_))
+    except ValueError as e:
+        print(f"Can't change: {e}")
+        return 1
+    save_film(workspace, film)
+    print(f"{' '.join(ids)}: {as_}")
+    _rebuild_animatic(workspace, film)
+    return 0
+
+
+def _choose(workspace: Path, clip_id: str, take_id: str) -> int:
+    film = load_film(workspace)
+    if film is None:
+        print(f"No {FILM_FILE} in {workspace}.")
+        return 1
+    try:
+        film = choose_take(film, clip_id, take_id)
+    except ValueError as e:
+        print(f"Can't choose: {e}")
+        return 1
+    save_film(workspace, film)
+    print(f"{clip_id} uses {take_id}.")
+    _rebuild_animatic(workspace, film)
+    return 0
+
+
+def _rebuild_animatic(workspace: Path, film: Film) -> None:
+    (workspace / "index.html").write_text(
+        build_animatic(film, draft=True, figures=built_figures(workspace)), "utf-8"
+    )
+    print("Rebuilt the animatic (index.html).")
+
+
 def _music_add(workspace: Path, args: argparse.Namespace) -> int:
     film = load_film(workspace)
     if film is None:
@@ -462,6 +610,8 @@ def _music_add(workspace: Path, args: argparse.Namespace) -> int:
         file_sec=audio_seconds(workspace / rel),
         length_sec=args.length,
         volume=args.volume,
+        fade_in=args.fade_in,
+        fade_out=args.fade_out,
     )
     save_film(workspace, dataclasses.replace(film, music=(*film.music, cue)))
     print(f"Added {rel} at {cue.at_sec:g}s ({cue.use.value}).")

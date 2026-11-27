@@ -131,3 +131,14 @@ def test_cli_narrate_refuses_unnarrated_film(ws: Path, capsys: pytest.CaptureFix
     film = load_film(ws)
     assert film is not None and all(c.voiced is None for c in film.cuts)
     assert "no narration" in capsys.readouterr().out
+
+
+def test_turning_off_review_labels_keeps_the_subtitles(storyboard_raw: dict[str, Any]) -> None:
+    film = import_storyboard(storyboard_raw)
+    film = dataclasses.replace(
+        film, settings=dataclasses.replace(film.settings, review_labels=False)
+    )
+
+    html = build_animatic(film, draft=True).split("</style>")[1]
+
+    assert "draftlabel" not in html and 'class="clip sub"' in html

@@ -13,6 +13,11 @@ from pathlib import Path
 
 API_KEY_ENV = "GEMINI_API_KEY"
 
+# Each call blocks until its result is ready. A connection the server drops without answering
+# would otherwise hang the call forever, so give up after this long and report it as failed.
+IMAGE_TIMEOUT_SEC = 300
+VIDEO_TIMEOUT_SEC = 900
+
 
 class MissingApiKey(RuntimeError):
     pass
@@ -69,6 +74,7 @@ def generate_image(prompt: str, model: str, reference: Path | None = None) -> by
         model=model,
         input=content,
         response_format={"type": "image", "aspect_ratio": "16:9", "image_size": "2K"},
+        timeout=IMAGE_TIMEOUT_SEC,
     )
     if not isinstance(interaction, Interaction):
         raise RuntimeError("expected a single response, got a stream")
@@ -76,3 +82,42 @@ def generate_image(prompt: str, model: str, reference: Path | None = None) -> by
     if image is None or not image.data:
         raise RuntimeError(f"no image returned (status: {interaction.status})")
     return base64.b64decode(image.data)
+
+
+def generate_video(prompt: str, model: str, keyframe: Path, seconds: int, resolution: str) -> bytes:
+    """Image-to-video with Gemini Omni: the key frame is the first frame. Blocks until done.
+
+    Omni also makes sound; the film keeps the clip muted.
+    """
+    import base64
+    import mimetypes
+
+    from google import genai
+    from google.genai.interactions import Interaction
+
+    mime = mimetypes.guess_type(keyframe.name)[0] or "image/jpeg"
+    client = genai.Client(api_key=api_key())
+    interaction = client.interactions.create(
+        model=model,
+        input=[
+            {
+                "type": "image",
+                "data": base64.b64encode(keyframe.read_bytes()).decode("ascii"),
+                "mime_type": mime,
+            },
+            {"type": "text", "text": prompt},
+        ],
+        response_format={
+            "type": "video",
+            "aspect_ratio": "16:9",
+            "resolution": resolution,
+            "duration": f"{seconds}s",
+        },
+        timeout=VIDEO_TIMEOUT_SEC,
+    )
+    if not isinstance(interaction, Interaction):
+        raise RuntimeError("expected a single response, got a stream")
+    video = interaction.output_video
+    if video is None or not video.data:
+        raise RuntimeError(f"no video returned (status: {interaction.status})")
+    return base64.b64decode(video.data)

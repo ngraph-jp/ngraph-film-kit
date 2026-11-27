@@ -1,3 +1,4 @@
+import copy
 import dataclasses
 import re
 from typing import Any
@@ -147,3 +148,70 @@ def test_many_title_lines_use_a_smaller_size(storyboard_raw: dict[str, Any]) -> 
     html = build_animatic(dataclasses.replace(film, cuts=(*film.cuts[:2], cut)), draft=True)
 
     assert 'class="clip ost on-washi title many"' in html
+
+
+def _rule(html: str, selector: str) -> str:
+    m = re.search(re.escape(selector) + r" \{([^}]*)\}", html)
+    assert m, selector
+    return m.group(1)
+
+
+def test_on_screen_text_has_a_soft_backing_so_it_reads_on_light_images(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    html = build_animatic(_film(storyboard_raw), draft=False)
+
+    assert "radial-gradient" in _rule(html, ".ost p")
+    assert "background: none" in _rule(html, ".ost.on-washi p")
+
+
+def test_the_text_backing_stays_dark_out_to_the_ends_of_the_line(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    # 5-17 in v9: the first character sat where the backing had faded, over a white menu card
+    html = build_animatic(_film(storyboard_raw), draft=False)
+
+    stops = re.findall(r"rgba\([^)]*, ([\d.]+)\) (\d+)%", _rule(html, ".ost p"))
+    dark = [int(at) for alpha, at in stops if float(alpha) >= 0.65]
+    assert dark and max(dark) >= 70
+
+
+def test_name_tags_have_a_backing_so_they_read_on_bright_footage(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    html = build_animatic(_film(storyboard_raw), draft=False)
+
+    alpha = re.search(r"background: rgba\([^)]*, ([\d.]+)\)", _rule(html, ".tag span"))
+    assert alpha and float(alpha.group(1)) >= 0.7
+
+
+def test_a_scenery_pause_ends_the_group_heading(storyboard_raw: dict[str, Any]) -> None:
+    raw = copy.deepcopy(storyboard_raw)
+    heading = raw["cuts"][-1]
+    pause = copy.deepcopy(heading)
+    pause.update(
+        id="2-2", sec=3, narration="", on_screen_text="", name_tag="", chart=None, group=""
+    )
+    pause["clips"] = [
+        {"id": "2-2-1", "sec": 3, "kind": "AIで作る", "visual_ja": "景色", "visual_en": "Scenery"}
+    ]
+    raw["cuts"].append(pause)
+    film = _film(raw)
+
+    html = build_animatic(film, draft=False)
+
+    assert float(_attr(html, f"grp-{heading['id']}", "data-duration")) == heading["sec"]
+
+
+def test_text_over_footage_breaks_at_the_slash_one_line_at_a_time(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    raw = copy.deepcopy(storyboard_raw)
+    cut = next(c for c in raw["cuts"] if c["id"] == "1-2")
+    cut["on_screen_text"] = "生きるとは、つくること。／福井で、つくる。"
+
+    html = build_animatic(import_storyboard(raw), draft=True)
+
+    assert '<span id="ost-1-2-l0" class="line">生きるとは、つくること。</span>' in html
+    assert '<span id="ost-1-2-l1" class="line">福井で、つくる。</span>' in html
+    assert '"#ost-1-2-l1"' in html

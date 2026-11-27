@@ -128,3 +128,35 @@ def test_reimport_reports_what_changed_and_what_to_redo(storyboard_raw: dict[str
     assert report.text_changed == (CutId("2-1"),)
     assert report.any_change()
     assert merged.approvals == frozenset({Gate.STYLE})
+
+
+def test_reimport_drops_the_voice_of_a_cut_whose_narration_is_now_empty(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    from filmkit.model import Narration
+
+    old = import_storyboard(storyboard_raw)
+    voiced = dataclasses.replace(old.cuts[1], voiced=Narration("abc", "audio/1-2.wav", 3.0))
+    old = dataclasses.replace(old, cuts=(old.cuts[0], voiced, *old.cuts[2:]))
+    storyboard_raw["cuts"][1]["narration"] = ""
+
+    merged, _ = merge_reimport(old, import_storyboard(storyboard_raw))
+
+    assert merged.cuts[1].voiced is None
+
+
+def test_reimport_keeps_the_voice_of_a_cut_that_still_has_narration(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    from filmkit.model import Narration
+
+    old = import_storyboard(storyboard_raw)
+    assert old.cuts[1].narration
+    voice = Narration("abc", "audio/1-2.wav", 3.0)
+    old = dataclasses.replace(
+        old, cuts=(old.cuts[0], dataclasses.replace(old.cuts[1], voiced=voice), *old.cuts[2:])
+    )
+
+    merged, _ = merge_reimport(old, import_storyboard(storyboard_raw))
+
+    assert merged.cuts[1].voiced == voice

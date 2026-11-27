@@ -25,6 +25,7 @@ from filmkit.model import (
     Part,
     PartNo,
 )
+from filmkit.narration import needs_voice
 
 AI_KINDS = {"AIで作る", "ai"}
 FIGURE_KINDS = {"編集で作る図", "figure"}
@@ -87,6 +88,7 @@ def merge_reimport(old: Film, new: Film) -> tuple[Film, ReimportReport]:
                 keyframe=prev.keyframe,
                 takes=prev.takes,
                 chosen=prev.chosen,
+                shown=prev.shown,
             )
         if isinstance(clip, FootageClip) and isinstance(prev, FootageClip):
             return dataclasses.replace(clip, footage=prev.footage)
@@ -96,7 +98,7 @@ def merge_reimport(old: Film, new: Film) -> tuple[Film, ReimportReport]:
         dataclasses.replace(
             c,
             clips=tuple(keep_work(k) for k in c.clips),
-            voiced=old_cuts[c.id].voiced if c.id in old_cuts else None,
+            voiced=old_cuts[c.id].voiced if c.id in old_cuts and needs_voice(c) else None,
         )
         for c in new.cuts
     )

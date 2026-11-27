@@ -59,3 +59,18 @@ def test_round_trip_keeps_everything(tmp_path: Path, storyboard_raw: dict[str, A
 
 def test_load_returns_none_without_film_json(tmp_path: Path) -> None:
     assert load_film(tmp_path) is None
+
+
+def test_old_narration_without_a_voice_loads_with_an_empty_voice(
+    storyboard_raw: dict[str, Any],
+) -> None:
+    from filmkit.store import film_from_dict, film_to_dict
+
+    film = import_storyboard(storyboard_raw)
+    voiced = dataclasses.replace(film.cuts[1], voiced=Narration("h", "audio/1-2.wav", 2.0, "x"))
+    d = film_to_dict(dataclasses.replace(film, cuts=(film.cuts[0], voiced, *film.cuts[2:])))
+    del d["cuts"][1]["voiced"]["voice"]
+
+    loaded = film_from_dict(d)
+
+    assert loaded.cuts[1].voiced == Narration("h", "audio/1-2.wav", 2.0, "")

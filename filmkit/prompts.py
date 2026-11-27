@@ -10,9 +10,16 @@ def compose_image_prompt(style: Style, clip: AiClip) -> str:
     return f"{_sentence(style.look)} {_sentence(shot)} {_sentence(style.avoid)}"
 
 
+SINGLE_SHOT = "One continuous shot from the first frame to the last, with no cuts."
+"""Video models like to cut between shots; a cut inside a clip leaves no room to trim its ends."""
+
+
 def compose_motion_prompt(style: Style, clip: AiClip) -> str:
     motion = clip.motion_prompt or "Subtle natural motion, slow camera push in."
-    return f"{_sentence(motion)} Keep the look: {_sentence(style.look)} {_sentence(style.avoid)}"
+    return (
+        f"{SINGLE_SHOT} {_sentence(motion)} "
+        f"Keep the look: {_sentence(style.look)} {_sentence(style.avoid)}"
+    )
 
 
 def _sentence(text: str) -> str:

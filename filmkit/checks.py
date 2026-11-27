@@ -11,7 +11,7 @@ from filmkit.narration import spoken_text
 from filmkit.timeline import cut_length
 
 FIGURE_MIN_SEC = 5
-AI_CLIP_MIN_SEC = 3
+AI_CLIP_MIN_SEC = 2  # the take is longer: handles, and the model makes at least 3 s
 AI_CLIP_MAX_SEC = 15
 NARRATION_MAX_CPS = 5.0
 

@@ -43,6 +43,19 @@ def test_ai_clip_outside_model_range() -> None:
     assert _rules(cut) == [Rule.AI_CLIP_LENGTH]
 
 
+def test_a_two_second_ai_clip_is_allowed() -> None:
+    # the take is longer (handles, the model's 3 s minimum); only the slot is 2 s
+    cut = _cut(planned_sec=2, clips=(AiClip(ClipId("1-1-1"), 2, "", ""),))
+
+    assert _rules(cut) == []
+
+
+def test_a_one_second_ai_clip_is_too_short() -> None:
+    cut = _cut(planned_sec=1, clips=(AiClip(ClipId("1-1-1"), 1, "", ""),))
+
+    assert _rules(cut) == [Rule.AI_CLIP_LENGTH]
+
+
 def test_narration_faster_than_five_characters_per_second() -> None:
     # 31 spoken characters in 6 seconds; punctuation and stage notes don't count
     cut = _cut(narration="あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほま。（間）")

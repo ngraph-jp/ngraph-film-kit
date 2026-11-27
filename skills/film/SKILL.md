@@ -35,6 +35,10 @@ Review rounds with the director (`film-review`) can happen at any step: the dire
 
 A film with no voice skips narration (`set narrated off`).
 
+The draft animatic's review label in the top right (part, cut id, length, mode) can be turned off with `set review_labels off`, and the video-or-still mark in the top left with `set clip_marks off`.
+
+Each AI shot is either an AI video or its key frame held still (`shown video|still <clip ids>`); only videos are sent to Gemini Omni, so marking shots still is the main way to cut the clip budget.
+
 Music (`film-music`) can be added any time after narration; it isn't a gate, but the final build refuses music not cleared for use.
 
 The order puts cheap steps first: the key frames (one still per AI shot, a few cents each) go into the first animatic, so the director judges structure and look together before any video money is spent.
