@@ -22,6 +22,8 @@ from filmkit.model import (
     Footage,
     FootageClip,
     Gate,
+    Generated,
+    Imported,
     Keyframe,
     Mode,
     MusicCue,
@@ -35,6 +37,10 @@ from filmkit.model import (
     Style,
     Take,
     TakeId,
+    TakeOrigin,
+    TakeUse,
+    Transition,
+    TransitionKind,
 )
 
 FILM_FILE = "film.json"
@@ -140,6 +146,9 @@ def _cut_to_dict(c: Cut) -> dict[str, Any]:
             "audio_sec": c.voiced.audio_sec,
             "voice": c.voiced.voice,
         },
+        "transition": None
+        if c.transition is None
+        else {"kind": c.transition.kind.value, "sec": c.transition.sec},
         "clips": [_clip_to_dict(k) for k in c.clips],
     }
 
@@ -161,6 +170,9 @@ def _cut_from_dict(d: dict[str, Any]) -> Cut:
         voiced=None
         if v is None
         else Narration(v["text_hash"], v["audio"], v["audio_sec"], v.get("voice", "")),
+        transition=None
+        if (t := d.get("transition")) is None
+        else Transition(TransitionKind(t["kind"]), t["sec"]),
     )
 
 
@@ -231,6 +243,7 @@ def _clip_to_dict(k: Clip) -> dict[str, Any]:
                 "duration_s": t.duration_s,
                 "cost_usd": t.cost_usd,
                 "created_at": t.created_at,
+                "origin": _origin_to_dict(t.origin),
             }
             for t in k.takes
         ],
@@ -267,12 +280,36 @@ def _clip_from_dict(d: dict[str, Any]) -> Clip:
                 t["duration_s"],
                 t["cost_usd"],
                 t["created_at"],
+                _origin_from_dict(t.get("origin")),
             )
             for t in d["takes"]
         ),
         chosen=None if d["chosen"] is None else TakeId(d["chosen"]),
         shown=Shown(d.get("shown", Shown.VIDEO.value)),
     )
+
+
+def _origin_to_dict(o: TakeOrigin) -> dict[str, Any]:
+    match o:
+        case Generated():
+            return {"type": "generated"}
+        case Imported():
+            return {
+                "type": "imported",
+                "source": o.source,
+                "use": o.use.value,
+                "start_sec": o.start_sec,
+                "rate": o.rate,
+            }
+
+
+def _origin_from_dict(d: dict[str, Any] | None) -> TakeOrigin:
+    """Takes saved before origins were recorded were all made by filmkit."""
+    if d is None or d["type"] == "generated":
+        return Generated()
+    if d["type"] == "imported":
+        return Imported(d["source"], TakeUse(d["use"]), d["start_sec"], d.get("rate", 1.0))
+    raise ValueError(f"unknown take origin {d['type']!r}")
 
 
 def _music_from_dict(m: dict[str, Any]) -> MusicCue:

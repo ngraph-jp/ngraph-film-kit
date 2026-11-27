@@ -3,6 +3,8 @@ import dataclasses
 import re
 from typing import Any
 
+import pytest
+
 from filmkit.animatic import build_animatic
 from filmkit.import_storyboard import import_storyboard
 from filmkit.model import AiClip, Film, Keyframe, Narration, Take, TakeId
@@ -156,33 +158,10 @@ def _rule(html: str, selector: str) -> str:
     return m.group(1)
 
 
-def test_on_screen_text_has_a_soft_backing_so_it_reads_on_light_images(
-    storyboard_raw: dict[str, Any],
-) -> None:
+def test_text_on_washi_has_no_shadow(storyboard_raw: dict[str, Any]) -> None:
     html = build_animatic(_film(storyboard_raw), draft=False)
 
-    assert "radial-gradient" in _rule(html, ".ost p")
-    assert "background: none" in _rule(html, ".ost.on-washi p")
-
-
-def test_the_text_backing_stays_dark_out_to_the_ends_of_the_line(
-    storyboard_raw: dict[str, Any],
-) -> None:
-    # 5-17 in v9: the first character sat where the backing had faded, over a white menu card
-    html = build_animatic(_film(storyboard_raw), draft=False)
-
-    stops = re.findall(r"rgba\([^)]*, ([\d.]+)\) (\d+)%", _rule(html, ".ost p"))
-    dark = [int(at) for alpha, at in stops if float(alpha) >= 0.65]
-    assert dark and max(dark) >= 70
-
-
-def test_name_tags_have_a_backing_so_they_read_on_bright_footage(
-    storyboard_raw: dict[str, Any],
-) -> None:
-    html = build_animatic(_film(storyboard_raw), draft=False)
-
-    alpha = re.search(r"background: rgba\([^)]*, ([\d.]+)\)", _rule(html, ".tag span"))
-    assert alpha and float(alpha.group(1)) >= 0.7
+    assert "text-shadow: none" in _rule(html, ".ost.on-washi p")
 
 
 def test_a_scenery_pause_ends_the_group_heading(storyboard_raw: dict[str, Any]) -> None:
@@ -215,3 +194,15 @@ def test_text_over_footage_breaks_at_the_slash_one_line_at_a_time(
     assert '<span id="ost-1-2-l0" class="line">生きるとは、つくること。</span>' in html
     assert '<span id="ost-1-2-l1" class="line">福井で、つくる。</span>' in html
     assert '"#ost-1-2-l1"' in html
+
+
+@pytest.mark.parametrize("selector", [".ost p", ".tag span", ".group span"])
+def test_film_text_has_no_dark_box_behind_it_only_a_shadow(
+    storyboard_raw: dict[str, Any], selector: str
+) -> None:
+    html = build_animatic(import_storyboard(storyboard_raw), draft=False)
+
+    rule = _rule(html, selector)
+
+    assert "background" not in rule
+    assert "text-shadow" in rule

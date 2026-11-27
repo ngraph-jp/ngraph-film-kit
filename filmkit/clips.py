@@ -8,7 +8,9 @@ start handle (head_trim).
 from __future__ import annotations
 
 import dataclasses
+import math
 import re
+import shutil
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -16,10 +18,22 @@ from datetime import datetime
 from pathlib import Path
 
 from filmkit.costs import log_cost, video_cost
-from filmkit.model import AiClip, Clip, ClipId, Film, Shown, Take, TakeId
+from filmkit.model import (
+    AiClip,
+    Clip,
+    ClipId,
+    Film,
+    Generated,
+    Imported,
+    Shown,
+    Take,
+    TakeId,
+    TakeUse,
+)
 from filmkit.prompts import compose_motion_prompt
 
 HANDLE_SEC = 1
+MIN_RATE, MAX_RATE = 0.1, 10.0  # what Hyperframes plays (data-playback-rate)
 MIN_SEC, MAX_SEC = 3, 15  # Gemini Omni image-to-video, whole seconds
 
 VideoGen = Callable[[str, str, Path, int, str], bytes]
@@ -30,12 +44,38 @@ class NoKeyframe(ValueError):
     pass
 
 
-def take_seconds(clip_seconds: int) -> int:
-    return max(MIN_SEC, min(MAX_SEC, clip_seconds + 2 * HANDLE_SEC))
+def take_seconds(clip_seconds: float) -> int:
+    """Whole seconds to ask the model for: the clip plus its handles, rounded up."""
+    return max(MIN_SEC, min(MAX_SEC, math.ceil(round(clip_seconds + 2 * HANDLE_SEC, 1))))
 
 
 def head_trim(take_seconds: float, slot_seconds: float) -> float:
     return min(HANDLE_SEC, max(0.0, (take_seconds - slot_seconds) / 2))
+
+
+def media_start(take: Take, slot_seconds: float) -> float:
+    """Where in the take's file the slot starts playing."""
+    match take.origin:
+        case Generated():
+            return head_trim(take.duration_s, slot_seconds)
+        case Imported():
+            return take.origin.start_sec
+
+
+def playback_rate(take: Take) -> float:
+    return take.origin.rate if isinstance(take.origin, Imported) else 1.0
+
+
+def seconds_left(take: Take, slot_seconds: float) -> float:
+    """How long the take can play from its start, at its playback rate."""
+    return round((take.duration_s - media_start(take, slot_seconds)) / playback_rate(take), 3)
+
+
+def _check_timing(start_sec: float, rate: float, duration_s: float) -> None:
+    if not 0 <= start_sec < duration_s:
+        raise ValueError(f"start {start_sec:g}s is outside the {duration_s:g}s video")
+    if not MIN_RATE <= rate <= MAX_RATE:
+        raise ValueError(f"rate {rate:g} is outside {MIN_RATE:g}–{MAX_RATE:g}")
 
 
 def estimate_clips(
@@ -122,6 +162,78 @@ def add_take(film: Film, clip_id: ClipId, take: Take) -> Film:
         if clip.id != clip_id:
             return clip
         return dataclasses.replace(clip, takes=(*clip.takes, take), chosen=clip.chosen or take.id)
+
+    return _map_ai(film, update)
+
+
+def import_take(
+    workspace: Path,
+    film: Film,
+    clip_id: ClipId,
+    file: Path,
+    *,
+    source: str,
+    use: TakeUse,
+    start_sec: float,
+    duration_s: float,
+    resolution: str,
+    rate: float = 1.0,
+    model: str = "",
+    prompt: str = "",
+    cost_usd: float = 0.0,
+    choose: bool = False,
+) -> tuple[Film, Take]:
+    """Adds a video made elsewhere as a new take, keeping how it was made.
+
+    Copies the file to clips/<id>/take-NNN.mp4 and logs its cost (step clip-import) so the running
+    total stays true. It becomes the take used only if the clip has none yet, or if choose is set.
+    """
+    clip = next((k for k in film.ai_clips() if k.id == clip_id), None)
+    if clip is None:
+        raise ValueError(f"not an AI clip: {clip_id}")
+    if not file.is_file():
+        raise ValueError(f"no such file: {file}")
+    _check_timing(start_sec, rate, duration_s)
+    rel = _next_take_path(workspace, clip_id)
+    (workspace / rel).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(file, workspace / rel)
+    if cost_usd > 0:
+        log_cost(workspace, "clip-import", model, clip_id, duration_s, "seconds", cost_usd)
+    created = datetime.now().astimezone().isoformat(timespec="seconds")
+    take = Take(
+        TakeId(Path(rel).stem),
+        rel,
+        prompt,
+        model,
+        resolution,
+        duration_s,
+        cost_usd,
+        created,
+        origin=Imported(source, use, start_sec, rate),
+    )
+    film = add_take(film, clip_id, take)
+    return (choose_take(film, clip_id, take.id) if choose else film), take
+
+
+def set_take_start(
+    film: Film, clip_id: ClipId, take_id: TakeId, start_sec: float, rate: float | None = None
+) -> Film:
+    """Moves where an imported take starts, and optionally its playback rate."""
+    clip = next((k for k in film.ai_clips() if k.id == clip_id), None)
+    take = None if clip is None else next((t for t in clip.takes if t.id == take_id), None)
+    if take is None:
+        raise ValueError(f"{clip_id} has no {take_id}")
+    if not isinstance(take.origin, Imported):
+        raise ValueError(f"{clip_id} {take_id} was made by filmkit; its start follows its handles")
+    new_rate = take.origin.rate if rate is None else rate
+    _check_timing(start_sec, new_rate, take.duration_s)
+    origin = dataclasses.replace(take.origin, start_sec=start_sec, rate=new_rate)
+    moved = dataclasses.replace(take, origin=origin)
+
+    def update(k: AiClip) -> AiClip:
+        if k.id != clip_id:
+            return k
+        return dataclasses.replace(k, takes=tuple(moved if t.id == take_id else t for t in k.takes))
 
     return _map_ai(film, update)
 

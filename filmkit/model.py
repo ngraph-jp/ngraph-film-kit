@@ -98,6 +98,35 @@ class Keyframe:
     path: str
 
 
+class TakeUse(Enum):
+    """Whether an imported take may go in the delivered film."""
+
+    REFERENCE = "reference"  # for internal review only; final renders refuse it
+    CLEARED = "cleared"  # its rights are clear for this use
+
+
+@dataclass(frozen=True)
+class Generated:
+    """Made by filmkit from the clip's key frame, with a handle at each end."""
+
+
+@dataclass(frozen=True)
+class Imported:
+    """A video made elsewhere and added as a take.
+
+    start_sec: where in the file it plays from. rate: playback speed (0.5 plays it at half speed,
+    so it lasts twice as long).
+    """
+
+    source: str
+    use: TakeUse
+    start_sec: float
+    rate: float = 1.0
+
+
+TakeOrigin = Generated | Imported
+
+
 @dataclass(frozen=True)
 class Take:
     id: TakeId
@@ -105,15 +134,16 @@ class Take:
     prompt: str
     model: str
     resolution: str
-    duration_s: int
+    duration_s: float
     cost_usd: float
     created_at: str
+    origin: TakeOrigin = Generated()
 
 
 @dataclass(frozen=True)
 class AiClip:
     id: ClipId
-    planned_sec: int
+    planned_sec: float  # seconds, in steps of 0.1
     visual_ja: str
     visual_en: str
     image_prompt: str | None = None
@@ -127,7 +157,7 @@ class AiClip:
 @dataclass(frozen=True)
 class FigureClip:
     id: ClipId
-    planned_sec: int
+    planned_sec: float  # seconds, in steps of 0.1
     visual_ja: str
     visual_en: str
 
@@ -150,7 +180,7 @@ class FootageClip:
     """A real place or thing, shown with licensed footage instead of AI video."""
 
     id: ClipId
-    planned_sec: int
+    planned_sec: float  # seconds, in steps of 0.1
     visual_ja: str
     visual_en: str
     footage: Footage | None = None
@@ -167,11 +197,32 @@ class Narration:
     voice: str = ""  # the voice that read it; empty for lines voiced before voices were recorded
 
 
+class TransitionKind(Enum):
+    DIP = "dip"  # a short dip to black
+    FLASH = "flash"  # a white flash
+    GLITCH = "glitch"  # colour bands and a shake
+
+
+TRANSITION_DEFAULT_SEC = {
+    TransitionKind.DIP: 0.6,
+    TransitionKind.FLASH: 0.5,
+    TransitionKind.GLITCH: 0.6,
+}
+
+
+@dataclass(frozen=True)
+class Transition:
+    """How a cut begins, laid across the boundary with the cut before it (half on each side)."""
+
+    kind: TransitionKind
+    sec: float
+
+
 @dataclass(frozen=True)
 class Cut:
     id: CutId
     part: PartNo
-    planned_sec: int
+    planned_sec: float  # seconds, in steps of 0.1
     mode: Mode
     narration: str
     on_screen_text: str
@@ -181,6 +232,7 @@ class Cut:
     source: str
     clips: tuple[Clip, ...]
     voiced: Narration | None = None
+    transition: Transition | None = None  # None: a hard cut
 
 
 @dataclass(frozen=True)
