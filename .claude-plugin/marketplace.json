@@ -1,6 +1,11 @@
 {
   "name": "ngraph-film-kit",
-  "owner": { "name": "NGraph" },
+  "owner": {
+    "name": "NGraph"
+  },
+  "metadata": {
+    "description": "NGraph's open-source film kit: make a short narrated film with AI, one approved step at a time."
+  },
   "plugins": [
     {
       "name": "ngraph-film-kit",

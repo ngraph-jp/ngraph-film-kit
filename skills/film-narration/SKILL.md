@@ -1,6 +1,6 @@
 ---
 name: film-narration
-description: Choose a narration voice, voice every line with Google Cloud Text-to-Speech, add it to the animatic, and lock each cut's length after the user listens through. Use after the animatic is approved, or when narration lines change.
+description: Choose a narration voice, voice every line with Google Cloud Text-to-Speech or ElevenLabs, add it to the animatic, and lock each cut's length after the user listens through. Use after the animatic is approved, or when narration lines change.
 ---
 
 # Step 5: Narration
@@ -17,7 +17,18 @@ Make the same short passage in a few voices and let the user listen. Pick a pass
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" narrate --samples ja-JP-Chirp3-HD-Aoede ja-JP-Chirp3-HD-Charon ja-JP-Neural2-B ja-JP-Neural2-C --text "<two or three lines from the script>"
 ```
 
-Samples go to `audio/samples/`. Chirp 3 HD voices sound most natural; Neural2 voices allow finer control later (SSML). Then save the choice:
+Samples go to `audio/samples/`. Chirp 3 HD voices sound most natural; Neural2 voices allow finer control later (SSML).
+
+**ElevenLabs (optional):** its voices sound closer to a real narrator. It needs its own API key (`ELEVENLABS_API_KEY`, see `dev-guides/elevenlabs-setup.md`). List the voices, then put a few in the same comparison as the Google ones:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" voices elevenlabs
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" narrate --samples elevenlabs:eleven_v4:<voice id> ja-JP-Chirp3-HD-Aoede --text "<lines>"
+```
+
+Tell the user about the plan before they choose: the free plan is for internal drafts only (no commercial use, and the credits must name elevenlabs.io). A film shown publicly needs a paid plan (Starter or above).
+
+Then save the choice:
 
 ```sh
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" set voice <voice name>
@@ -31,7 +42,9 @@ Samples go to `audio/samples/`. Chirp 3 HD voices sound most natural; Neural2 vo
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" animatic
 ```
 
-Only new or changed lines are voiced; stage notes in brackets, such as （唄だけ）, are not read. Fix every `check` issue (for example, a line too fast for its cut).
+Only new or changed lines are voiced, and a change of voice re-voices every line; stage notes in brackets, such as （唄だけ）, are not read. Fix every `check` issue (for example, a line too fast for its cut).
+
+The music dips under each line. If the dip feels too deep or uneven, change it with `set duck_level <0–1>`: 0.3 is the default, and higher keeps the music louder under the voice.
 
 ## 3. Listen through and lock
 

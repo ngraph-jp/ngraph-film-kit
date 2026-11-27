@@ -3,7 +3,7 @@ name: film-clips
 description: Turn each approved key frame into a short AI video clip with Gemini Omni, starting with 2–3 test clips, then the rest in batches by part with the cost shown first. Use after the key frames are approved, to test motion on a few shots, to remake a clip, or to choose which take a clip uses.
 ---
 
-# Step 4: Video clips
+# Step 6: Video clips
 
 The main cost: about $0.07 per second at 720p ($0.023 at 360p, $0.104 at 1080p). Output: `clips/<clip id>/take-NNN.mp4`. Each take starts from the clip's key frame and moves as its motion prompt says, with the film's look and avoid list around it.
 
@@ -61,5 +61,6 @@ Each run and each choice rebuilds the animatic. Run `cost` for the running total
 ## Rules
 
 - Never ask the model for text, numbers, maps or logos: those are HTML, laid over the clip.
+- In-scene graph clips: lock the camera and ask for small motion only (a flame flickers, a hand sets down the last dish, steam rises). If the shape moves, the HTML numbers pinned on top no longer line up. Ask for the end state in the key frame, not for the video to build it: video models rarely change a level or count on request.
 - Every motion prompt is sent with "One continuous shot from the first frame to the last, with no cuts." in front: video models like to cut between shots, and a cut inside a clip leaves no room to trim its ends. If a take still cuts, say so in its motion prompt (one subject, one camera move) and make it again.
 - Omni also makes sound; the film keeps clips muted and uses its own music and narration.

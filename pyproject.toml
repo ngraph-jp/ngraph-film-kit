@@ -3,6 +3,7 @@ name = "filmkit"
 version = "0.1.0"
 description = "Agent plugin scripts that walk a user through making a short narrated film with AI."
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "google-cloud-texttospeech>=2.38.0",
