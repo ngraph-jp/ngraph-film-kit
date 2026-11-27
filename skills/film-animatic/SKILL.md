@@ -3,7 +3,7 @@ name: film-animatic
 description: Build and review the film's HTML animatic in Hyperframes (text, charts, numbers and a placeholder card for each AI shot at the storyboard's timing), then get the director's approval. Use after the storyboard is imported, or to rebuild the preview after any change.
 ---
 
-# Step 2: HTML animatic
+# Step 4: HTML animatic
 
 Free step. Output: `index.html` in the film folder, a Hyperframes composition of the whole film. Each AI shot shows its key frame (from `film-keyframes`), or a placeholder card if it has none yet.
 
@@ -18,6 +18,12 @@ If you load the Hyperframes skills for reference, never send their optional usag
    The draft shows narration subtitles and, in the top right, a review label (part, cut id, length, mode) so review comments can name a cut. `--final` leaves both out. If the label gets in the way or is mistaken for part of the film, turn it off for that film with `set review_labels off` (back on with `set review_labels on`), then rebuild the animatic; the subtitles stay. Each AI shot also gets a mark in the top left saying whether it will be an AI video or stay a still (`shown`, see `film-clips`); `set clip_marks off` hides the marks.
 
    **Built figures:** a map, chart or number scene the plugin can't draw well on its own goes in `figures/<clip id>.html`, a self-contained Hyperframes composition (1920×1080, its own `data-composition-id` of `fig-<clip id>` and GSAP timeline; 3D drawn from timeline time in an `hf-seek` listener). The animatic mounts it automatically: in place of a figure clip's card, or over an AI or footage clip with a transparent background (3D over footage). That cut's own number overlay, chart and title text are then left to the figure. The plugin never writes these files: you write them with the user, or the director's side does.
+
+   **In-scene graphs (the mixed approach):** for each chart or map, the user chooses between all HTML and an in-scene graph. In an in-scene graph the shape is part of the AI shot, and the figure file adds only the numbers and labels. Examples: silk skeins laid out as a pie for a 51% share; 47 lanterns along a veranda with only the 4th lit for a 4th-place rank; a stack of 4 dishes next to a stack of 11 for 4.2% against 11.5%.
+   1. Key frame: the image model sets the proportions. Give exact counts and shares, and keep the camera straight-on or overhead. Check the still and remake or edit it until the proportions are right (`film-keyframes`).
+   2. Video: lock the camera and ask for small motion only (`film-clips`). A still also works.
+   3. Positions: take a frame from the chosen take with a 100 px grid drawn over it, and read off where each label belongs, for example with `ffmpeg -ss 1 -i take.mp4 -frames:v 1 -vf "drawgrid=w=100:h=100:t=1:c=white@0.5" grid.png`.
+   4. Figure file: `figures/<clip id>.html` with a transparent background. Put the numbers and labels at those positions and time them to the action (a line traces the pie edge, then the number appears). Keep the comparison beside the number, as with any number in the film.
 2. Check it in a browser engine, then preview it:
 
    ```sh

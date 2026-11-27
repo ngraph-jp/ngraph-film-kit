@@ -23,7 +23,7 @@ Then draft one sentence for the look and one short list for avoid, read them bac
 - look: `Cinematic documentary still, Fukui Japan, winter, quiet natural light, muted palette of washi white, ink black and deep indigo with a touch of warm amber, shallow depth of field, 35mm film texture, photorealistic`
 - avoid: `no text, no letters, no logos`
 
-Always keep "no text, no letters, no logos" in avoid: on-screen words and numbers are added in HTML.
+Always keep "no text, no letters, no logos" in avoid: on-screen words and numbers are added in HTML. For each chart or map in the storyboard, ask whether it should be all HTML or an in-scene graph (see `film` and `film-animatic`). If it's an in-scene graph, write that clip's image prompt as the graph made of objects.
 
 ```sh
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" style --look "<look>" --avoid "<avoid>"

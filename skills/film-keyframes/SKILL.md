@@ -43,6 +43,7 @@ Each run rebuilds the animatic, so the key frames appear in their slots. Run `co
 ## Rules
 
 - Never ask the model for text, numbers, maps or logos: those are HTML.
+- In-scene graph (when the user chose it, see `film-animatic`): ask for objects whose count, height or share shows the value. Spell out the exact counts and proportions, and keep the camera straight-on or overhead. Then check the still: count the objects or measure the share, and remake or edit the image until it's right. The video can't fix proportions later.
 - Keep real places generic. Photos, screenshots and video frames may be given to the model as references; the key frame is the model's own image, not a copy.
 
 Then go to `film-animatic`.

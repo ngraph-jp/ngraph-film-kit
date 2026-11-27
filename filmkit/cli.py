@@ -106,10 +106,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     st = sub.add_parser("set", help="change a setting in film.json")
     st.add_argument("key", help=", ".join(SETTABLE))
     st.add_argument("value")
-    nar = sub.add_parser("narrate", help="voice new or changed narration lines (Cloud TTS)")
+    nar = sub.add_parser(
+        "narrate", help="voice new or changed narration lines (Cloud TTS or ElevenLabs)"
+    )
     nar.add_argument("--samples", nargs="+", metavar="VOICE", help="read one line in each voice")
     nar.add_argument("--text", help="what the samples read (default: the first spoken line)")
-    sub.add_parser("cost", help="show the running total of Google API costs")
+    vo = sub.add_parser("voices", help="list ElevenLabs voices, ready for `set voice`")
+    vo.add_argument("engine", choices=["elevenlabs"])
+    vo.add_argument("--model", default="eleven_v4", help="ElevenLabs model id")
+    sub.add_parser("cost", help="show the running total of API costs")
     sty = sub.add_parser("style", help="set the film's shared look (put in front of every prompt)")
     sty.add_argument("--look", required=True, help="camera, light, palette, texture, realism")
     sty.add_argument("--avoid", required=True, help="what must never appear, e.g. no text")
@@ -233,7 +238,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _approve(workspace, Gate(args.gate))
     if args.command == "animatic":
         return _animatic(workspace, final=args.final)
+    if args.command == "voices":
+        return _voices(args.model)
     return 2
+
+
+def _voices(model_id: str) -> int:
+    from filmkit import elevenlabs_api
+
+    try:
+        voices = elevenlabs_api.list_voices()
+    except elevenlabs_api.MissingApiKey as e:
+        print(f"No ElevenLabs API key: {e} (see dev-guides/elevenlabs-setup.md).")
+        return 1
+    for line in elevenlabs_api.voice_lines(voices, model_id):
+        print(line)
+    return 0
 
 
 def _import(workspace: Path, source: Path | None) -> int:

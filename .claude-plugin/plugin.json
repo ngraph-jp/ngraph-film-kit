@@ -2,7 +2,18 @@
   "name": "ngraph-film-kit",
   "version": "0.1.0",
   "description": "Walks you through making a short narrated film with AI: storyboard, HTML animatic, narration, key frames, AI video clips and the final edit, stopping for your approval at every step.",
-  "author": { "name": "NGraph" },
+  "author": {
+    "name": "NGraph"
+  },
   "repository": "https://github.com/ngraph-jp/ngraph-film-kit",
-  "keywords": ["video", "film", "hyperframes", "gemini", "tts"]
+  "keywords": [
+    "video",
+    "film",
+    "hyperframes",
+    "gemini",
+    "tts",
+    "elevenlabs"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/ngraph-jp/ngraph-film-kit"
 }

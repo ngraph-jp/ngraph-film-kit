@@ -82,12 +82,26 @@ def synthesize(text: str, voice: str) -> bytes:
         return pcm_to_wav(resp.read(), SAMPLE_RATE)
 
 
+DEFAULT_MODEL = "eleven_v4"
+
+
+def voices_url() -> str:
+    return "https://api.elevenlabs.io/v2/voices?page_size=100&voice_type=default"
+
+
+def voice_lines(voices: list[dict[str, Any]], model_id: str) -> list[str]:
+    lines: list[str] = []
+    for v in voices:
+        labels: dict[str, str] = v.get("labels") or {}
+        traits = ", ".join(labels[k] for k in ("gender", "accent", "age") if labels.get(k))
+        name = f"{v['name']} ({traits})" if traits else str(v["name"])
+        lines.append(f"{name}: {PREFIX}{model_id}:{v['voice_id']}")
+    return lines
+
+
 def list_voices() -> list[dict[str, Any]]:
-    """The account's own and default voices (Voice Library voices can't be used via API on Free)."""
-    req = urllib.request.Request(
-        "https://api.elevenlabs.io/v2/voices?page_size=100&voice_type=non-community",
-        headers={"xi-api-key": api_key()},
-    )
+    """ElevenLabs' default voices (Voice Library voices can't be used through the API on Free)."""
+    req = urllib.request.Request(voices_url(), headers={"xi-api-key": api_key()})
     with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
         voices: list[dict[str, Any]] = json.loads(resp.read())["voices"]
     return voices
