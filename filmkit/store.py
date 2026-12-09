@@ -81,6 +81,7 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "clip_marks": s.clip_marks,
             "references_dir": s.references_dir,
             "tag_plate": s.tag_plate,
+            "budget_usd": s.budget_usd,
         },
         "storyboard_source": film.storyboard_source,
         "approvals": sorted(g.value for g in film.approvals),
@@ -292,8 +293,10 @@ def _clip_from_dict(d: dict[str, Any]) -> Clip:
 
 def _origin_to_dict(o: TakeOrigin) -> dict[str, Any]:
     match o:
-        case Generated():
+        case Generated(start_sec=None):
             return {"type": "generated"}
+        case Generated(start_sec=start):
+            return {"type": "generated", "start_sec": start}
         case Imported():
             return {
                 "type": "imported",
@@ -306,8 +309,10 @@ def _origin_to_dict(o: TakeOrigin) -> dict[str, Any]:
 
 def _origin_from_dict(d: dict[str, Any] | None) -> TakeOrigin:
     """Takes saved before origins were recorded were all made by filmkit."""
-    if d is None or d["type"] == "generated":
+    if d is None:
         return Generated()
+    if d["type"] == "generated":
+        return Generated(d.get("start_sec"))
     if d["type"] == "imported":
         return Imported(d["source"], TakeUse(d["use"]), d["start_sec"], d.get("rate", 1.0))
     raise ValueError(f"unknown take origin {d['type']!r}")

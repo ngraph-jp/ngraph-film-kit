@@ -67,7 +67,7 @@
 
 ### 触らないもの（プラグインが作り、管理する）
 
-- `film.json`、`changes.json`、`修正台帳.md`、`index.html`、`costs.jsonl`、`package.json`、`hyperframes.json`、`meta.json`
+- `film.json`、`changes.json`、`修正台帳.md`、`facts.json`、`データ表.md`、`index.html`、`costs.jsonl`、`package.json`、`hyperframes.json`、`meta.json`
 - `clips/`、`audio/`、`music/`、`renders/`
 
 理由：

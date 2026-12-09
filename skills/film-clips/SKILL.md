@@ -58,6 +58,36 @@ Making a clip again keeps every earlier take. A clip's first take is used; to us
 
 Each run and each choice rebuilds the animatic. Run `cost` for the running total; every clip is logged in `costs.jsonl` as it lands.
 
+## Use only the good part of a take
+
+AI video often goes wrong partway through: a second train appears out of nowhere, a cloth jumps, something that was left out of the prompt walks in at the end. Watch each take to the end (or look at frames from its start, middle and end) before using it. If the start is good and the end isn't, don't remake it: play it from where it is good.
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" choose 2-9-1 take-001 --start 0
+```
+
+`--start` is the second in the take's file where the shot begins (by default a take plays its middle, skipping the 1 s handle). `check` flags a take that would run out before its slot ends (`take_too_short`); shorten the clip in the storyboard or pick a later start.
+
+## Make AI shots sit with filmed footage
+
+Generated video is cleaner and crisper than any camera, and next to filmed footage that is what gives it away. For an AI shot cut against real footage (or any CG-looking shot), soften it:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" take grade 3-4-1
+```
+
+It writes a softened copy of the take in use as a new take (a little blur, less saturation and contrast, lifted blacks, a soft glow on highlights, fine grain, a light vignette) and uses it. The original stays; `choose <clip> <old take>` goes back. Free. Judge it in the animatic next to the shots around it, not on its own.
+
+## A spending cap
+
+Set the most the film may spend, with the user, before the first paid step:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" set budget_usd 40
+```
+
+`keyframe` and `clip` then refuse any batch that would take the logged total (`cost`) past it, and say how much is left. Raise it only with the user's OK (`set budget_usd <amount>`, or `off`). The estimate-and-ask rule still applies under the cap.
+
 ## Takes made elsewhere
 
 A video made outside filmkit (by another tool, or by a co-director's own pipeline) is added as a take, with how it was made:

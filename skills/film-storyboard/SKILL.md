@@ -30,6 +30,22 @@ Run `check` and fix every issue with the user before moving on:
 - An HTML figure stays on screen at least 5 seconds.
 - Narration runs at most 5 Japanese characters per second.
 - A number on screen comes with a national value or rank beside it, and a cut shows at most one number.
+- Every number on screen is in the fact table, with its source and year, in the exact words it may be shown in. `check` lists numbers without one (`number_without_source`).
 - Clip lengths add up to the cut length.
+
+## The fact table
+
+Before a number goes into the storyboard, find where it comes from (the statistics office, ministry or company that published it, and the table or report) and record it:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" fact add "共働き世帯の割合 全国1位（2020年）" --source "総務省 統計でみる都道府県のすがた（国勢調査）" --year 2020 --url "<page>" --note "全国平均と並べて出す" --cut 3-1
+```
+
+- The first argument is exactly what will be on screen. Keep it as the source says it: don't round, don't turn "生産額の割合" into "シェア", don't drop the year. A rewrite that sounds safer can claim something else.
+- `--note` holds the comparison, the definition, and how *not* to say it (a ranking that changes with the definition, an estimate that must say "推計").
+- `--cut` limits it to the cuts it is used in; leave it out for a number used anywhere.
+- A number you can't find a source for doesn't go on screen. Say so to the user; offer a word instead ("全国トップクラス") only if the user agrees.
+
+It writes `データ表.md` (English `FACTS.md`) for the director. `fact list` shows the table and any number on screen without a source.
 
 Then go to `film-style`.

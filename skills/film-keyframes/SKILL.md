@@ -11,6 +11,18 @@ Needs the `GEMINI_API_KEY` environment variable (see the Google Cloud setup guid
 
 Reference images: if the film has a reference folder (`set references_dir <folder>`, one subfolder per clip named after its id), each clip's main reference (file name starting with ★, else the first by name) goes to the model as the base image. Write that clip's image prompt as what to keep and what to change, and make it a new picture, not the reference recoloured: move the camera or change the framing, and give any people different faces, hair and clothes. A reference that is someone else's photo or a frame from their video may guide the shot; it may not become the shot. `lookalike` (below) finds key frames too close to their reference. Clips without a reference image are made from the prompt alone. Anyone on the film can add images there; nothing else needs updating.
 
+## Real things: collect what they look like before drawing
+
+When a shot shows a real, specific thing (a satellite, a local product, a building, a vehicle in its real colours, a craft tool), don't let the model imagine it. First find what it really looks like: photos from its maker or an official page, its size, shape, colours, what is on it, and what is *not* on it (no fold-out panels, no long antenna). Write those facts into the image prompt, plainly and completely. On the first real film, a satellite drawn from the model's imagination looked nothing like the real one, and a train came out in another line's colours, both caught only by people who knew them.
+
+## Three ways to ask for a picture
+
+Say which one you mean in the prompt:
+
+- **Keep (from a reference):** a new picture of the same kind of scene: move the camera, change the framing, give people different faces, hair and clothes, change the light. The default for anything from someone else's photo or video.
+- **Change only (from a reference):** the same picture with named things replaced and nothing else touched, for example "keep everything as it is; change only the performer on stage: different face, hair and clothes". For your own or licensed images, or to fix one thing in a key frame you already like. List what changes; say that everything else stays.
+- **New (no reference):** from words alone, with the real-thing facts above when it is something real.
+
 ## 1. Test the look first
 
 Before making every key frame, make 2–3 that are hard and different from each other (for example water, fire, a crowd of objects). Show the estimate and ask before running:

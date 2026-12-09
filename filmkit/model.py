@@ -107,7 +107,13 @@ class TakeUse(Enum):
 
 @dataclass(frozen=True)
 class Generated:
-    """Made by filmkit from the clip's key frame, with a handle at each end."""
+    """Made by filmkit from the clip's key frame, with a handle at each end.
+
+    start_sec: where in the file it plays from; None plays the middle (one handle cut off each
+    end). Set it to use only the good part of a take, e.g. 0 when the end of it goes wrong.
+    """
+
+    start_sec: float | None = None
 
 
 @dataclass(frozen=True)
@@ -201,12 +207,14 @@ class TransitionKind(Enum):
     DIP = "dip"  # a short dip to black
     FLASH = "flash"  # a white flash
     GLITCH = "glitch"  # colour bands and a shake
+    DISSOLVE = "dissolve"  # the last shot and the next one overlap, the next fading in
 
 
 TRANSITION_DEFAULT_SEC = {
     TransitionKind.DIP: 0.6,
     TransitionKind.FLASH: 0.5,
     TransitionKind.GLITCH: 0.6,
+    TransitionKind.DISSOLVE: 0.8,
 }
 
 
@@ -256,6 +264,7 @@ class Settings:
     clip_marks: bool = True  # draft only: each AI clip marked as AI video or still
     references_dir: str | None = None  # reference images folder, relative to the workspace
     tag_plate: bool = False  # name tags on a translucent indigo plate (readable on any footage)
+    budget_usd: float | None = None  # paid steps refuse to go past this total; None: no cap
 
 
 @dataclass(frozen=True)

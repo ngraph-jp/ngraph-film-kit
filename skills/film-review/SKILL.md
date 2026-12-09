@@ -11,15 +11,16 @@ One round goes: send → take notes → decide → (options) → make → check 
 
 ## 1. Send a version
 
-1. Render the animatic (see `film-animatic`) into `renders/` with the next version number, e.g. `animatic-v5-720p.mp4`, and run `verify-render` on it.
-2. Lay it out as stills, one every 2.5 s with its time:
+1. Run `check` (pacing, numbers with their sources) and `tags` (each name tag against the shots under it: after swapping shots, a tag can end up over the wrong place). Fix or explain each one.
+2. Render the animatic (see `film-animatic`) into `renders/` with the next version number, e.g. `animatic-v5-720p.mp4`, and run `verify-render` on it.
+3. Lay it out as stills, one every 2.5 s with its time:
 
    ```sh
    "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" contact-sheet renders/animatic-v5-720p.mp4
    ```
 
-3. The first time, write the director's guide (and the change-request file for directors who prefer to write): `review-kit --lang ja` (`監督向け_修正の手順.md`, `修正依頼.md`; English `DIRECTOR_GUIDE.md`, `CHANGE_REQUESTS.md`). The guide tells the director the easiest way is times and words. `storyboard-page --lang ja` writes the storyboard with each clip's images.
-4. Send the video and its sheet pages. Say what changed since the last version, by ledger number.
+4. The first time, write the director's guide (and the change-request file for directors who prefer to write): `review-kit --lang ja` (`監督向け_修正の手順.md`, `修正依頼.md`; English `DIRECTOR_GUIDE.md`, `CHANGE_REQUESTS.md`). The guide tells the director the easiest way is times and words. `storyboard-page --lang ja` writes the storyboard with each clip's images.
+5. Send the video and its sheet pages. Say what changed since the last version, by ledger number.
 
 ## 2. Take the notes
 
@@ -88,7 +89,7 @@ When a version is rendered, mark what went into it: `change made 4 5 9 --in v6`.
 ## Files
 
 - **Director may edit:** the storyboard JSON and `修正依頼.md` / `CHANGE_REQUESTS.md` (append only).
-- **Plugin owns:** `film.json`, `changes.json`, the ledger, `index.html`, `costs.jsonl`, `clips/`, `audio/`, `music/`, `renders/`. Never let anyone hand-edit these: `film.json` is rewritten from the storyboard on re-import, and paid steps run only where the API key is.
+- **Plugin owns:** `film.json`, `changes.json`, the ledger, `facts.json` and the fact table, `index.html`, `costs.jsonl`, `clips/`, `audio/`, `music/`, `renders/`. Never let anyone hand-edit these: `film.json` is rewritten from the storyboard on re-import, and paid steps run only where the API key is.
 
 ## Rules
 

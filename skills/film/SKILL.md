@@ -51,5 +51,7 @@ The order puts cheap steps first: the key frames (one still per AI shot, a few c
   - **In-scene graph (mixed):** the chart's shape is made of objects in the AI shot, such as skeins of silk laid out as a pie, a row of 47 lanterns with only the 4th lit, or two stacks of dishes. The numbers and labels are HTML on top. It feels part of the place, but each one needs a key frame with the right proportions. `film-animatic` has the method.
 - Real places stay generic or use licensed footage. Photos, screenshots and video frames may go to the models as references for a shot; only licensed footage is shown in the film as-is.
 - Every take of a clip is kept with how it was made. One take is marked as used.
-- Every paid API call (Google, ElevenLabs) is logged with its cost. Before any step that spends money, show the estimate and ask.
+- Every paid API call (Google, ElevenLabs) is logged with its cost. Before any step that spends money, show the estimate and ask. Set a spending cap with the user at the start (`set budget_usd`); paid steps stop at it.
+- Every number on screen has a source and year in the fact table (`fact add`), shown in the words recorded there.
+- Real things (a product, a vehicle, a building) are drawn from collected facts about how they look, not from the model's imagination.
 - Hyperframes: never send its optional usage report (the `npx hyperframes events` beacon its skill offers). Skip it without asking.

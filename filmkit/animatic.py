@@ -147,7 +147,8 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
     starts = cut_starts(film)
 
     group_runs = _group_runs(film, starts)
-    for cut, start in zip(film.cuts, starts, strict=True):
+    fade_in, hold_on = _dissolves(film)
+    for index, (cut, start) in enumerate(zip(film.cuts, starts, strict=True)):
         length = cut_length(cut, film.settings)
         built = {k.id for k in cut.clips} & figures
         for slot in clip_slots(cut, start, length):
@@ -155,7 +156,15 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 elements.append(_figure_mount(slot))
                 if isinstance(slot.clip, FigureClip):
                     continue
-            elements.append(_slot(slot, cut))
+            pre = fade_in.get(slot.clip.id, 0.0)
+            post = hold_on.get(slot.clip.id, 0.0)
+            track = 1 + index % 2 if pre else 0
+            elements.append(_slot(slot, cut, pre, post, track))
+            if pre:
+                tweens.append(
+                    f'tl.fromTo("#slot-{slot.clip.id}", {{ opacity: 0 }}, {{ opacity: 1, '
+                    f'duration: {_n(2 * pre)}, ease: "none" }}, {_n(slot.start - pre)});'
+                )
             if draft and film.settings.clip_marks and isinstance(slot.clip, AiClip):
                 elements.append(_clip_mark(slot))
             if _is_still(slot.clip):
@@ -163,7 +172,7 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                     f'tl.fromTo("#slot-{slot.clip.id}", {{ scale: 1 }}, '
                     f'{{ scale: 1.06, duration: {_n(slot.duration)}, ease: "none" }}, {_n(slot.start)});'
                 )
-        if cut.transition is not None:
+        if cut.transition is not None and cut.transition.kind is not TransitionKind.DISSOLVE:
             el, tw = _transition_layers(cut, cut.transition, start, built)
             elements += el
             tweens += tw
@@ -273,11 +282,26 @@ def _music(film: Film) -> list[str]:
     return tags
 
 
-def _slot(slot: Slot, cut: Cut) -> str:
+def _dissolves(film: Film) -> tuple[dict[str, float], dict[str, float]]:
+    """For each dissolve: the next cut's first clip starts half the dissolve early, fading in,
+    and the last cut's last clip plays on for the other half underneath it."""
+    fade_in: dict[str, float] = {}
+    hold_on: dict[str, float] = {}
+    for before, cut in zip(film.cuts, film.cuts[1:], strict=False):
+        tr = cut.transition
+        if tr is None or tr.kind is not TransitionKind.DISSOLVE or not before.clips:
+            continue
+        fade_in[cut.clips[0].id] = tr.sec / 2
+        hold_on[before.clips[-1].id] = tr.sec / 2
+    return fade_in, hold_on
+
+
+def _slot(slot: Slot, cut: Cut, pre: float = 0.0, post: float = 0.0, track: int = 0) -> str:
     clip = slot.clip
     sid = f"slot-{clip.id}"
     timing = (
-        f'data-start="{_n(slot.start)}" data-duration="{_n(slot.duration)}" data-track-index="0"'
+        f'data-start="{_n(slot.start - pre)}" data-duration="{_n(slot.duration + pre + post)}" '
+        f'data-track-index="{track}"'
     )
     if isinstance(clip, AiClip):
         take = _take_used(clip)
@@ -286,7 +310,7 @@ def _slot(slot: Slot, cut: Cut) -> str:
             speed = "" if rate == 1 else f'data-playback-rate="{_n(rate)}" '
             return (
                 f'<video id="{sid}" class="clip slot" src="{escape(take.path)}" {timing} '
-                f'data-media-start="{_n(media_start(take, slot.duration))}" {speed}'
+                f'data-media-start="{_n(max(0.0, media_start(take, slot.duration) - pre))}" {speed}'
                 f"muted playsinline></video>"
             )
         if clip.keyframe is not None:

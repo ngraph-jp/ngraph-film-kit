@@ -68,7 +68,7 @@ When you're done, tell the producer. Re-importing lists what changed and what ha
 
 ### Don't edit (the plugin makes and manages these)
 
-- `film.json`, `changes.json`, `CHANGE_LOG.md`, `index.html`, `costs.jsonl`, `package.json`, `hyperframes.json`, `meta.json`
+- `film.json`, `changes.json`, `CHANGE_LOG.md`, `facts.json`, `FACTS.md`, `index.html`, `costs.jsonl`, `package.json`, `hyperframes.json`, `meta.json`
 - `clips/`, `audio/`, `music/`, `renders/`
 
 Why:

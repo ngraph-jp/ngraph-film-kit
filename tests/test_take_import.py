@@ -218,13 +218,20 @@ def test_set_take_start_moves_an_imported_take(film: Film, video: Path, tmp_path
     )
 
 
-def test_set_take_start_refuses_a_generated_take(film: Film) -> None:
+def test_a_generated_take_can_start_where_it_is_good(film: Film) -> None:
     take = Take(TakeId("take-001"), "p", "", "m", "720p", 8, 0.0, "t")
     clip = dataclasses.replace(_clip(film, "1-1-1"), takes=(take,), chosen=take.id)
     cuts = tuple(dataclasses.replace(c, clips=(clip,)) if c.id == "1-1" else c for c in film.cuts)
+    with_take = dataclasses.replace(film, cuts=cuts)
+    assert media_start(take, 6) == 1  # the middle: one handle off the front
 
-    with pytest.raises(ValueError, match="made by filmkit"):
-        set_take_start(dataclasses.replace(film, cuts=cuts), ClipId("1-1-1"), take.id, 1.0)
+    moved = set_take_start(with_take, ClipId("1-1-1"), take.id, 0.0)
+
+    first = _clip(moved, "1-1-1").takes[0]
+    assert first.origin == Generated(0.0)
+    assert media_start(first, 6) == 0
+    with pytest.raises(ValueError, match="own speed"):
+        set_take_start(with_take, ClipId("1-1-1"), take.id, 0.0, rate=0.5)
 
 
 def test_cli_take_add_then_choose_with_a_start(
@@ -294,3 +301,12 @@ def test_set_take_start_can_change_the_rate(film: Film, video: Path, tmp_path: P
 
     origin = _clip(moved, "1-1-1").takes[0].origin
     assert isinstance(origin, Imported) and (origin.start_sec, origin.rate) == (1.0, 0.8)
+
+
+def test_a_started_generated_take_survives_saving(film: Film) -> None:
+    take = Take(TakeId("take-001"), "p", "", "m", "720p", 8, 0.0, "t", Generated(0.5))
+    clip = dataclasses.replace(_clip(film, "1-1-1"), takes=(take,), chosen=take.id)
+    cuts = tuple(dataclasses.replace(c, clips=(clip,)) if c.id == "1-1" else c for c in film.cuts)
+    with_take = dataclasses.replace(film, cuts=cuts)
+
+    assert film_from_dict(film_to_dict(with_take)) == with_take

@@ -111,3 +111,26 @@ def test_a_changed_transition_shows_in_the_reimport_report(
     _, report = merge_reimport(old, new)
 
     assert report.text_changed == ("1-2",)
+
+
+def _attr(html: str, element_id: str, name: str) -> str:
+    m = re.search(rf'id="{re.escape(element_id)}"[^>]*\b{name}="([^"]*)"', html)
+    assert m, f"{element_id} {name} not found"
+    return m.group(1)
+
+
+def test_a_dissolve_overlaps_the_two_shots(storyboard_raw: dict[str, Any]) -> None:
+    film = import_storyboard(_with(storyboard_raw, **{"1-2": "dissolve"}))
+
+    html = build_animatic(film, draft=True)
+
+    # 1-2 starts at 6 s; the dissolve is 0.8 s, half each side.
+    assert _attr(html, "slot-1-2-1", "data-start") == "5.6"
+    assert _attr(html, "slot-1-2-1", "data-duration") == "7.4"
+    assert _attr(html, "slot-1-1-1", "data-duration") == "6.4"
+    assert _attr(html, "slot-1-2-1", "data-track-index") != _attr(
+        html, "slot-1-1-1", "data-track-index"
+    )
+    assert 'tl.fromTo("#slot-1-2-1", { opacity: 0 }' in html
+    assert 'class="clip transition' not in html
+    assert _attr(html, "root", "data-duration") == "27"

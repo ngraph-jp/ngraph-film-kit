@@ -12,7 +12,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from filmkit import cli_changes
+from filmkit import cli_changes, cli_facts
+from filmkit import facts as fact_table
 from filmkit.animatic import NotClearedForFinal, build_animatic
 from filmkit.checks import check_figure_media, check_film
 from filmkit.cli_tools import (
@@ -86,6 +87,7 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "clip_marks": parse_switch,
     "references_dir": str,
     "tag_plate": parse_switch,
+    "budget_usd": cli_facts.parse_budget,
 }
 
 
@@ -192,7 +194,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ch = sub.add_parser("choose", help="mark which take of a clip the film uses")
     ch.add_argument("clip")
     ch.add_argument("take", help="e.g. take-002")
-    ch.add_argument("--start", type=float, help="imported takes: where in the file to start (s)")
+    ch.add_argument("--start", type=float, help="where in the take's file to start (s)")
     ch.add_argument("--rate", type=float, help="imported takes: playback speed (0.5: half speed)")
     tk = sub.add_parser("take", help="add a video made elsewhere as a take")
     tsub = tk.add_subparsers(dest="take_command", required=True)
@@ -268,6 +270,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     vr.add_argument("video", type=Path)
     vr.add_argument("--lead-in", type=float, default=0.0, help="seconds of black added in front")
     cli_changes.add_parser(sub)
+    cli_facts.add_parsers(sub)
+    tgrade = tsub.add_parser("grade", help="soften the chosen take so it sits with filmed footage")
+    tgrade.add_argument("clip")
     cs = sub.add_parser("contact-sheet", help="a rendered video as pages of labelled stills")
     cs.add_argument("video", type=Path)
     cs.add_argument("--every", type=float, default=2.5, help="seconds between stills")
@@ -324,7 +329,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "choose":
         return _choose(workspace, args.clip, args.take, args.start, args.rate)
     if args.command == "take":
+        if args.take_command == "grade":
+            return cli_facts.run_grade(workspace, args.clip)
         return _take_add(workspace, args)
+    if args.command == "fact":
+        return cli_facts.run_fact(workspace, args)
+    if args.command == "tags":
+        return cli_facts.run_tags(workspace)
     if args.command == "shown":
         return _shown(workspace, args.as_, args.clips)
     if args.command == "music":
@@ -438,6 +449,10 @@ def _check(workspace: Path) -> int:
     issues = check_film(film) + check_figure_media(film, _figure_html(workspace))
     for issue in issues:
         print(f"  {issue.subject}  {issue.rule.value}: {issue.message}")
+    unsourced = fact_table.unsourced(film, fact_table.load(workspace))
+    for cut_id, num, text in unsourced:
+        print(f"  {cut_id}  number_without_source: {num} in {text!r} (add it with `fact add`)")
+    issues = [*issues, *unsourced]
     print(f"check NG {len(issues)}")
     return 1 if issues else 0
 
@@ -614,6 +629,8 @@ def _keyframe(
     print(f"{count} key frames, about ${usd:.2f}: {' '.join(chosen)}")
     if estimate or not chosen:
         return 0
+    if cli_facts.over_budget(workspace, film, usd):
+        return 1
     try:
         film, failed = make_keyframes(
             workspace,
@@ -672,6 +689,8 @@ def _clip(
     print(f"{count} clips, {seconds} s at {resolution}, about ${usd:.2f}: {' '.join(chosen)}")
     if estimate or not chosen:
         return 0
+    if cli_facts.over_budget(workspace, film, usd):
+        return 1
     try:
         film, failed = make_clips(
             workspace,
