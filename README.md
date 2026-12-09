@@ -82,7 +82,8 @@ Allow for remakes on top. Prices are list prices checked in November 2026; check
 - Every take of a clip is kept with how it was made, and one is marked as used.
 - Music and video takes not cleared for use are refused in the final build. A take made elsewhere is added with where it came from, how it was made and what it cost.
 - References guide new pictures; `lookalike` finds key frames that copy their reference, and the same picture used twice in the film.
-- A render is checked frame by frame (`verify-render`) before it is sent, not by its length, and laid out as pages of stills (`contact-sheet`) to check against the change list.
+- The director's notes (a time and their own words) go into a change ledger (`change`). Each gets a decision said back, options to choose from when there's a choice, and stays open until it is seen fixed on the next version's contact sheet: going into a version doesn't count as fixed.
+- A render is checked frame by frame (`verify-render`) before it is sent, not by its length, and laid out as pages of stills (`contact-sheet`) to check each change on.
 - Maps of Japan come from GSI tiles (`map relief`, `map dive`), with the credit they need.
 
 ## Development

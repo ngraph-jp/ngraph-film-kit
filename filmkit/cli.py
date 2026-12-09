@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from filmkit import cli_changes
 from filmkit.animatic import NotClearedForFinal, build_animatic
 from filmkit.checks import check_figure_media, check_film
 from filmkit.cli_tools import (
@@ -266,6 +267,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     vr = sub.add_parser("verify-render", help="check a rendered video has every frame and sound")
     vr.add_argument("video", type=Path)
     vr.add_argument("--lead-in", type=float, default=0.0, help="seconds of black added in front")
+    cli_changes.add_parser(sub)
     cs = sub.add_parser("contact-sheet", help="a rendered video as pages of labelled stills")
     cs.add_argument("video", type=Path)
     cs.add_argument("--every", type=float, default=2.5, help="seconds between stills")
@@ -350,6 +352,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return lookalike(workspace, film and _refs_root(workspace, film), args.limit)
     if args.command == "verify-render":
         return verify_render(workspace, args.video, args.lead_in)
+    if args.command == "change":
+        return cli_changes.run(workspace, args)
     if args.command == "contact-sheet":
         return contact_sheet_cmd(workspace, args.video, args.every)
     if args.command == "map":
@@ -420,6 +424,9 @@ def _status(workspace: Path) -> int:
     else:
         print(f"Film: {film.title} — {len(film.cuts)} cuts, {len(film.ai_clips())} AI clips")
     print(f"Next step: {next_step(film).value}")
+    changes = cli_changes.status_line(workspace)
+    if changes:
+        print(changes)
     return 0
 
 

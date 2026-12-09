@@ -8,6 +8,19 @@ In `renders/`, the video with the highest version number (v1, v2…).
 
 To see the storyboard next to its images, open `storyboard.html` in the film folder in a browser (the producer rebuilds it with `filmkit storyboard-page`).
 
+## The easiest way: watch, then send times and words
+
+You don't have to open any file. While watching, send the producer **the time in the video and what you think, in your own words** (chat or messages are fine).
+
+- For example: "3:40, the welding: same shot as in the AX part, swap one" or "it's too dark overall".
+- No clip ids or file names needed. The producer finds the scene from the time and keeps your words as they are, one line each, in `CHANGE_LOG.md`.
+- For each, the producer writes back what they will do (the decision). If it's not what you meant, say so then.
+- Where there's a choice to make (how to show something, wording, how dark), you'll see 2–3 options before anything is built, and pick one.
+- Each new version comes with a contact sheet: a still every 2.5 s with its time. The producer checks every change on it before sending, and you can check them there too.
+- Tell them standards that apply to the whole film too ("a scene change keeps moving the way the last shot was heading"). They go into the log's rules and get applied to every scene.
+
+"Where to write" below is for when you (or your agent) want to edit the files yourself.
+
 ## Adding reference images
 
 `{{references}}` has one folder per clip, named starting with the clip id (for example `5-14-1_aerial`). Either side just puts images in it.
@@ -55,7 +68,7 @@ When you're done, tell the producer. Re-importing lists what changed and what ha
 
 ### Don't edit (the plugin makes and manages these)
 
-- `film.json`, `index.html`, `costs.jsonl`, `package.json`, `hyperframes.json`, `meta.json`
+- `film.json`, `changes.json`, `CHANGE_LOG.md`, `index.html`, `costs.jsonl`, `package.json`, `hyperframes.json`, `meta.json`
 - `clips/`, `audio/`, `music/`, `renders/`
 
 Why:

@@ -31,7 +31,7 @@ Requirements: `uv`, Python 3.12+, Node 22+ and FFmpeg. If one is missing, say wh
    - clips: `film-clips`
    - finish: `film-finish`
 
-Review rounds with the director (`film-review`) can happen at any step: the director edits the storyboard and a change list, never the plugin's files.
+Review rounds with the director (`film-review`) can happen at any step. The director watches and sends times and plain words; every note goes into the change ledger (`change add`) with their exact words, gets a decision said back to them, and stays open until it is seen fixed on the next version's contact sheet. Where there is a choice to make, show 2–3 cheap samples before building. `status` shows how many changes are waiting.
 
 A film with no voice skips narration (`set narrated off`).
 
