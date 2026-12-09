@@ -10,6 +10,9 @@ dependencies = [
     "google-genai>=3.6.1",
 ]
 
+[project.optional-dependencies]
+beats = ["librosa>=0.10"]  # measuring the music's beats (`filmkit beats`)
+
 [project.scripts]
 filmkit = "filmkit.cli:main"
 

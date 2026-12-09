@@ -34,11 +34,23 @@ If you load the Hyperframes skills for reference, never send their optional usag
    ```
 
    Fix every error. `dead_stretch` warnings on placeholder cards are expected until footage arrives.
+
+   **Name tags over dark or busy footage:** a tag drawn with a shadow alone turns grey and hard to read over dark shots. `set tag_plate on` puts every name tag on a translucent indigo plate with white text (rebuild the animatic).
+
+   **Show samples before a long render:** when the director is choosing between looks (a plate's opacity, a text size, where a line sits), render stills at the moments in question rather than the whole film, and show them side by side: `npx --yes hyperframes@0.9.91 snapshot --at 12,48.5 --no-end` for frames at those seconds, `npx --yes hyperframes@0.9.91 compare <a> <b> --at <seconds> --labels A,B` for variants on one sheet. Let them pick from the sheet, then build.
 3. If the director can't open the preview on this computer, render a draft video they can watch anywhere. Render to a local folder first, then copy the file to the film folder:
 
    ```sh
    npx --yes hyperframes@0.9.91 render --quality draft --output "/tmp/animatic.mp4"
    ```
+
+   Check every render before sending it, the final one above all. A render that lost frames part-way (the browser closed, the disk filled) can still come out at the right length, so length alone proves nothing:
+
+   ```sh
+   "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" verify-render "/tmp/animatic.mp4"
+   ```
+
+   It counts the frames against the film's length and checks the sound is there. Add `--lead-in <seconds>` if black was added in front. Don't send a render it fails.
 
 4. **Approval:** the director signs off on structure, on-screen text, timing, the look of each key frame, and which AI shots become videos and which stay stills (propose a split with `shown`, as `film-clips` describes, and show it on the storyboard page). Redo any key frame they reject (`film-keyframes`) before approving. Changes go into the storyboard; re-import, rebuild and review again. When they approve:
 

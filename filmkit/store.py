@@ -80,6 +80,7 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "review_labels": s.review_labels,
             "clip_marks": s.clip_marks,
             "references_dir": s.references_dir,
+            "tag_plate": s.tag_plate,
         },
         "storyboard_source": film.storyboard_source,
         "approvals": sorted(g.value for g in film.approvals),

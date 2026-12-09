@@ -74,6 +74,16 @@ A video made outside filmkit (by another tool, or by a co-director's own pipelin
 - The file is copied to `clips/<clip id>/take-NNN.mp4`. It is used only if the clip has no take yet; pass `--choose` to use it anyway. A redrawn version is another `take add` on the same clip id, so the old take stays.
 - `check` flags a take that runs out before its slot ends (`take_too_short`), and a figure that shows a clip through anything but its take in use or its key frame (`figure_media_not_in_use`).
 
+## The same picture twice
+
+Swapping a take or adding one made elsewhere can bring back a shot the film already uses, under another name. Before the animatic goes to the director, and again before the final render, run:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" lookalike
+```
+
+It samples 5 frames of each clip's take in use (or its key frame, for a still, or its footage) and lists pairs in different cuts that look like the same picture (0.76 and up). Replace one of each pair, or show it as a deliberate repeat to the director.
+
 ## Rules
 
 - Never ask the model for text, numbers, maps or logos: those are HTML, laid over the clip.

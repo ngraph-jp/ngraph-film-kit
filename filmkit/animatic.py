@@ -99,6 +99,8 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .tag span { position: absolute; right: 144px; bottom: 140px; font-size: 34px; color: var(--washi);
   border-left: 6px solid var(--amber); padding: 6px 18px;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 4px rgba(0, 0, 0, 0.6); }
+.tag.plate span { background: rgba(27, 53, 102, 0.6); color: #fff; border-left: none;
+  padding: 10px 24px; text-shadow: none; }
 .group { z-index: 12; }
 .group span { position: absolute; left: 144px; top: 96px; font-size: 30px; color: var(--washi);
   letter-spacing: 0.15em; border-left: 6px solid var(--amber); padding: 8px 18px;
@@ -165,7 +167,9 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
             el, tw = _transition_layers(cut, cut.transition, start, built)
             elements += el
             tweens += tw
-        el, tw = _cut_layers(cut, start, length, figure_built=bool(built))
+        el, tw = _cut_layers(
+            cut, start, length, figure_built=bool(built), tag_plate=film.settings.tag_plate
+        )
         elements += el
         tweens += tw
         if cut.id in group_runs:
@@ -321,7 +325,7 @@ def _figure_mount(slot: Slot) -> str:
 
 
 def _cut_layers(
-    cut: Cut, start: float, length: float, figure_built: bool = False
+    cut: Cut, start: float, length: float, figure_built: bool = False, tag_plate: bool = False
 ) -> tuple[list[str], list[str]]:
     elements: list[str] = []
     tweens: list[str] = []
@@ -388,7 +392,14 @@ def _cut_layers(
         tweens.append(_fade_in(f"#ost-{cut.id}-in", start + 0.4))
     if cut.name_tag:
         elements.append(
-            _timed("div", f"tag-{cut.id}", "clip tag", start, length, 3)
+            _timed(
+                "div",
+                f"tag-{cut.id}",
+                "clip tag plate" if tag_plate else "clip tag",
+                start,
+                length,
+                3,
+            )
             + f'<span id="tag-{cut.id}-in">{escape(cut.name_tag)}</span></div>'
         )
         tweens.append(_fade_in(f"#tag-{cut.id}-in", start + 0.6))

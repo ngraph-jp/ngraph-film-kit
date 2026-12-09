@@ -30,6 +30,17 @@ Options: `--from` (where in the file to start), `--length` (how long it plays), 
 
 To shorten a track for a shorter film, splice it: play the file up to a bar line, then add the same file again with `--at` at that point and `--from` a whole number of bars later, with short fades (`--fade-out 0.08` on the first cue, `--fade-in 0.08` on the next, overlapping by 0.08 s). Find the beat with `npx hyperframes beats <file> --json`, and cut where the music before and after sounds alike, so the bars and the phrase carry on. `music clear` removes all cues to start again. Then rebuild the animatic and listen with the user: is the narration always clear, and do the changes of track land at natural moments (a new part, a pause)?
 
-## 3. Before the final render
+## 3. Keep the pictures on the beat (films led by music)
+
+When the music leads the film (no narration, or little), put the picture changes on its beat. This needs librosa, so run these two commands with `FILMKIT_EXTRA=beats` in front:
+
+```sh
+FILMKIT_EXTRA=beats "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" beats
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" snap --keep <cut ids>
+```
+
+`beats` measures the first music cue's beats, bar starts and rises (where the music suddenly gets louder) into `music/<track>.beats.json`. `snap` shows the lengths it would change and how far the picture changes sit from the beat before and after: each cut starts on a bar (or the nearest beat), each clip change inside a cut lands on a beat, and each rise gets a change of picture. The film's length stays the same. It won't break the storyboard rules or make a clip longer than its take can play, and it leaves alone cuts lengthened by their narration and the cuts named in `--keep` (keep an opening or an ending timed by hand). Show the list to the director; with their OK, run it again with `--apply`, which writes the lengths into the storyboard and re-imports it. Run it again after any change of lengths.
+
+## 4. Before the final render
 
 `animatic --final` refuses reference music. Replace each reference track with a cleared one (`music clear`, then `music add ... --use cleared`). Do not re-mark a track as cleared unless the user confirms they may use it.

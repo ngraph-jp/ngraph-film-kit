@@ -81,6 +81,8 @@ Allow for remakes on top. Prices are list prices checked in November 2026; check
 - Real places stay generic in AI shots. Real photos may be used as the base of a shot, but only licensed footage is shown as-is, with its credits.
 - Every take of a clip is kept with how it was made, and one is marked as used.
 - Music and video takes not cleared for use are refused in the final build. A take made elsewhere is added with where it came from, how it was made and what it cost.
+- References guide new pictures; `lookalike` finds key frames that copy their reference, and the same picture used twice in the film.
+- A render is checked frame by frame (`verify-render`) before it is sent, not by its length.
 
 ## Development
 

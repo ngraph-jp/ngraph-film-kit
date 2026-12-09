@@ -255,6 +255,7 @@ class Settings:
     review_labels: bool = True  # draft only: part, cut id, length and mode in the top right
     clip_marks: bool = True  # draft only: each AI clip marked as AI video or still
     references_dir: str | None = None  # reference images folder, relative to the workspace
+    tag_plate: bool = False  # name tags on a translucent indigo plate (readable on any footage)
 
 
 @dataclass(frozen=True)

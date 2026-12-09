@@ -9,7 +9,7 @@ Cheap step: about $0.05 per image (2K, 16:9). Output: `clips/<clip id>/keyframe-
 
 Needs the `GEMINI_API_KEY` environment variable (see the Google Cloud setup guide).
 
-Reference images: if the film has a reference folder (`set references_dir <folder>`, one subfolder per clip named after its id), each clip's main reference (file name starting with ★, else the first by name) goes to the model as the base image: the model keeps its real place, layout and subjects and changes the light and colour toward the look. Write that clip's image prompt as what to keep and what to change. Clips without a reference image are made from the prompt alone. Anyone on the film can add images there; nothing else needs updating.
+Reference images: if the film has a reference folder (`set references_dir <folder>`, one subfolder per clip named after its id), each clip's main reference (file name starting with ★, else the first by name) goes to the model as the base image. Write that clip's image prompt as what to keep and what to change, and make it a new picture, not the reference recoloured: move the camera or change the framing, and give any people different faces, hair and clothes. A reference that is someone else's photo or a frame from their video may guide the shot; it may not become the shot. `lookalike` (below) finds key frames too close to their reference. Clips without a reference image are made from the prompt alone. Anyone on the film can add images there; nothing else needs updating.
 
 ## 1. Test the look first
 
@@ -45,5 +45,6 @@ Each run rebuilds the animatic, so the key frames appear in their slots. Run `co
 - Never ask the model for text, numbers, maps or logos: those are HTML.
 - In-scene graph (when the user chose it, see `film-animatic`): ask for objects whose count, height or share shows the value. Spell out the exact counts and proportions, and keep the camera straight-on or overhead. Then check the still: count the objects or measure the share, and remake or edit the image until it's right. The video can't fix proportions later.
 - Keep real places generic. Photos, screenshots and video frames may be given to the model as references; the key frame is the model's own image, not a copy.
+- After each batch made from references, run `lookalike`. It compares each key frame with its clip's main reference (1.0 is the same picture): **COPY** (0.98 and up) means the model gave the reference back, so remake it with a prompt that moves the camera and changes the subjects; **same composition** (0.85 and up) is a reference with people or things changed but the same framing, fine for review, and worth a new framing before the film goes public.
 
 Then go to `film-animatic`.

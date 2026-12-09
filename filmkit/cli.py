@@ -14,6 +14,7 @@ from typing import Any
 
 from filmkit.animatic import NotClearedForFinal, build_animatic
 from filmkit.checks import check_figure_media, check_film
+from filmkit.cli_tools import beats_measure, beats_snap, lookalike, verify_render
 from filmkit.clips import (
     NoKeyframe,
     VideoGen,
@@ -30,6 +31,7 @@ from filmkit.figures import built_figures, figure_path
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
+from filmkit.lookalike import SAME_PICTURE
 from filmkit.model import (
     AiClip,
     ClipId,
@@ -73,6 +75,7 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "review_labels": parse_switch,
     "clip_marks": parse_switch,
     "references_dir": str,
+    "tag_plate": parse_switch,
 }
 
 
@@ -243,6 +246,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     sbp.add_argument("--lang", choices=sorted(PAGE_NAMES), default="en")
     rk = sub.add_parser("review-kit", help="write the director's guide and change list")
     rk.add_argument("--lang", choices=sorted(FILE_NAMES), default="en")
+    sub.add_parser("beats", help="measure the first music track's beats, bars and rises")
+    sn = sub.add_parser("snap", help="move cut and clip changes onto the music's beat")
+    sn.add_argument("--keep", nargs="*", default=[], help="cut ids that keep their timing")
+    sn.add_argument("--apply", action="store_true", help="write the new lengths")
+    lk = sub.add_parser(
+        "lookalike", help="find the same picture used twice, and key frames that copy a reference"
+    )
+    lk.add_argument("--limit", type=float, default=SAME_PICTURE)
+    vr = sub.add_parser("verify-render", help="check a rendered video has every frame and sound")
+    vr.add_argument("video", type=Path)
+    vr.add_argument("--lead-in", type=float, default=0.0, help="seconds of black added in front")
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -300,6 +314,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _animatic(workspace, final=args.final)
     if args.command == "voices":
         return _voices(args.model)
+    if args.command == "beats":
+        return beats_measure(workspace)
+    if args.command == "snap":
+        return beats_snap(workspace, args.keep, args.apply, _import)
+    if args.command == "lookalike":
+        film = load_film(workspace)
+        return lookalike(workspace, film and _refs_root(workspace, film), args.limit)
+    if args.command == "verify-render":
+        return verify_render(workspace, args.video, args.lead_in)
     return 2
 
 
