@@ -21,6 +21,18 @@ If you load the Hyperframes skills for reference, never send their optional usag
 
    **Built figures:** a map, chart or number scene the plugin can't draw well on its own goes in `figures/<clip id>.html`, a self-contained Hyperframes composition (1920×1080, its own `data-composition-id` of `fig-<clip id>` and GSAP timeline; 3D drawn from timeline time in an `hf-seek` listener). The animatic mounts it automatically: in place of a figure clip's card, or over an AI or footage clip with a transparent background (3D over footage). That cut's own number overlay, chart and title text are then left to the figure. The plugin never writes these files: you write them with the user, or the director's side does.
 
+   **Maps of Japan (GSI tiles):** for a map figure, make the base picture from the Geospatial Information Authority of Japan's tiles instead of drawing one. They are free with their source shown, and real terrain reads as real at once. Needs numpy, so put `FILMKIT_EXTRA=maps` in front:
+
+   ```sh
+   FILMKIT_EXTRA=maps "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" map relief japan --box 128.5,30.5,146.2,45.8 --zoom 8
+   FILMKIT_EXTRA=maps "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" map dive station --at 139.7671,35.6812 --sec 6
+   ```
+
+   - `relief` writes `maps/<name>/relief.jpg` (shaded terrain, sea in dark blue), `height.png` (grey heights, for raising the land in 3D in the figure) and `meta.json` (the tiles it covers and how to turn a longitude and latitude into a pixel, for placing labels). Zoom 8 suits all of Japan, 9–10 a prefecture; the box is west,south,east,north.
+   - `dive` writes `maps/<name>/dive.mp4`: aerial photos falling from high above Japan to one point (zoom 7.5 to 16.2 by default). Above zoom 7.5 the photos have grey gaps at sea; to start from space, open on a `relief` map and cross-fade into the dive. Add the dive as a take (`take add ... --use cleared`) or as footage.
+   - Each folder has `credit.txt`; `footage list` prints it with the other credits. Show it in the film's credits.
+   - Place names and numbers on the map are HTML in the figure, as always.
+
    **In-scene graphs (the mixed approach):** for each chart or map, the user chooses between all HTML and an in-scene graph. In an in-scene graph the shape is part of the AI shot, and the figure file adds only the numbers and labels. Examples: silk skeins laid out as a pie for a 51% share; 47 lanterns along a veranda with only the 4th lit for a 4th-place rank; a stack of 4 dishes next to a stack of 11 for 4.2% against 11.5%.
    1. Key frame: the image model sets the proportions. Give exact counts and shares, and keep the camera straight-on or overhead. Check the still and remake or edit it until the proportions are right (`film-keyframes`).
    2. Video: lock the camera and ask for small motion only (`film-clips`). A still also works.
@@ -51,6 +63,14 @@ If you load the Hyperframes skills for reference, never send their optional usag
    ```
 
    It counts the frames against the film's length and checks the sound is there. Add `--lead-in <seconds>` if black was added in front. Don't send a render it fails.
+
+   Then lay the render out as pages of stills, one every 2.5 s with its time on each, and go down the change list against them: every change should be there at its time, and nothing else should have moved. It is quicker than watching the whole film each round, and the director can mark a page by its times.
+
+   ```sh
+   "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" contact-sheet "/tmp/animatic.mp4" --every 2.5
+   ```
+
+   The pages go to `renders/sheets/` (24 stills a page).
 
 4. **Approval:** the director signs off on structure, on-screen text, timing, the look of each key frame, and which AI shots become videos and which stay stills (propose a split with `shown`, as `film-clips` describes, and show it on the storyboard page). Redo any key frame they reject (`film-keyframes`) before approving. Changes go into the storyboard; re-import, rebuild and review again. When they approve:
 

@@ -14,7 +14,15 @@ from typing import Any
 
 from filmkit.animatic import NotClearedForFinal, build_animatic
 from filmkit.checks import check_figure_media, check_film
-from filmkit.cli_tools import beats_measure, beats_snap, lookalike, verify_render
+from filmkit.cli_tools import (
+    beats_measure,
+    beats_snap,
+    contact_sheet_cmd,
+    lookalike,
+    map_dive,
+    map_relief,
+    verify_render,
+)
 from filmkit.clips import (
     NoKeyframe,
     VideoGen,
@@ -29,6 +37,7 @@ from filmkit.clips import (
 from filmkit.costs import read_ledger, total_usd
 from filmkit.figures import built_figures, figure_path
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
+from filmkit.gsi_map import map_credits
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
 from filmkit.lookalike import SAME_PICTURE
@@ -257,6 +266,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     vr = sub.add_parser("verify-render", help="check a rendered video has every frame and sound")
     vr.add_argument("video", type=Path)
     vr.add_argument("--lead-in", type=float, default=0.0, help="seconds of black added in front")
+    cs = sub.add_parser("contact-sheet", help="a rendered video as pages of labelled stills")
+    cs.add_argument("video", type=Path)
+    cs.add_argument("--every", type=float, default=2.5, help="seconds between stills")
+    mp = sub.add_parser("map", help="map materials from GSI (Japan) tiles, with their credit")
+    msub2 = mp.add_subparsers(dest="map_command", required=True)
+    mr = msub2.add_parser("relief", help="shaded relief and height map of an area")
+    mr.add_argument("name", help="folder under maps/")
+    mr.add_argument("--box", required=True, help="west,south,east,north in degrees")
+    mr.add_argument(
+        "--zoom", type=int, default=10, help="tile zoom (8: all Japan, 10: a prefecture)"
+    )
+    mr.add_argument("--exaggeration", type=float, default=0.02)
+    md = msub2.add_parser("dive", help="a video falling from above Japan down to one point")
+    md.add_argument("name", help="folder under maps/")
+    md.add_argument("--at", required=True, help="lon,lat of the point")
+    md.add_argument("--sec", type=float, default=6.0)
+    md.add_argument("--from-zoom", type=float, default=7.5)
+    md.add_argument("--to-zoom", type=float, default=16.2)
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -323,6 +350,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return lookalike(workspace, film and _refs_root(workspace, film), args.limit)
     if args.command == "verify-render":
         return verify_render(workspace, args.video, args.lead_in)
+    if args.command == "contact-sheet":
+        return contact_sheet_cmd(workspace, args.video, args.every)
+    if args.command == "map":
+        if args.map_command == "relief":
+            return map_relief(workspace, args.name, args.box, args.zoom, args.exaggeration)
+        return map_dive(workspace, args.name, args.at, args.sec, args.from_zoom, args.to_zoom)
     return 2
 
 
@@ -848,7 +881,7 @@ def _footage_list(workspace: Path) -> int:
             print(f"  {k.id}  waiting  {k.visual_ja}")
         else:
             print(f"  {k.id}  {k.footage.path}  {k.footage.licence}  {k.footage.source_url}")
-    lines = credits(film)
+    lines = credits(film) + map_credits(workspace)
     if lines:
         print("Credits:")
         for line in lines:

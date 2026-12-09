@@ -1,4 +1,4 @@
-"""Commands that check and tune a film before it goes out: beats, lookalike, verify-render."""
+"""Commands that check and tune a film: beats, lookalike, verify-render, contact sheets, maps."""
 
 from __future__ import annotations
 
@@ -140,3 +140,85 @@ def verify_render(workspace: Path, video: Path, lead_in_sec: float) -> int:  # p
         print(f"  NG {p}")
     print("render OK" if not problems else f"render NG {len(problems)}")
     return 1 if problems else 0
+
+
+def contact_sheet_cmd(workspace: Path, video: Path, every: float) -> int:  # pragma: no cover
+    from filmkit.contact_sheet import contact_sheet
+
+    if not video.is_file():
+        print(f"No video at {video}.")
+        return 1
+    pages = contact_sheet(video, _seconds(video), workspace / "renders" / "sheets", every)
+    for p in pages:
+        print(f"  {p.path}  {p.first_sec:g}–{p.last_sec:g} s")
+    print(f"{len(pages)} pages, a still every {every:g} s")
+    return 0
+
+
+def _floats(text: str, n: int) -> list[float] | None:
+    try:
+        values = [float(v) for v in text.split(",")]
+    except ValueError:
+        return None
+    return values if len(values) == n else None
+
+
+def map_relief(
+    workspace: Path, name: str, box: str, zoom: int, exaggeration: float
+) -> int:  # pragma: no cover
+    from filmkit.gsi_map import MAPS_DIR, Box, fetch_cached, relief, tiles_for
+
+    v = _floats(box, 4)
+    if v is None or not (v[0] < v[2] and v[1] < v[3]):
+        print("--box takes west,south,east,north in degrees, e.g. 134.9,34.9,137.4,36.9")
+        return 1
+    b = Box(*v)
+    x0, y0, x1, y1 = tiles_for(b, zoom)
+    count = (x1 - x0 + 1) * (y1 - y0 + 1)
+    if count > 400:
+        print(f"{count} tiles at zoom {zoom}: too many. Use a smaller box or a lower zoom.")
+        return 1
+    try:
+        meta = relief(
+            workspace / MAPS_DIR / name,
+            b,
+            zoom,
+            fetch_cached(workspace / MAPS_DIR / ".tiles"),
+            exaggeration,
+        )
+    except ImportError:
+        print("Maps need numpy and Pillow. Run filmkit with FILMKIT_EXTRA=maps.")
+        return 1
+    print(f"Wrote {MAPS_DIR}/{name}/relief.jpg and height.png ({meta['width']}×{meta['height']}).")
+    print("Show the credit in the film: see `footage list`.")
+    return 0
+
+
+def map_dive(
+    workspace: Path, name: str, at: str, sec: float, z_from: float, z_to: float
+) -> int:  # pragma: no cover
+    from filmkit.gsi_map import MAPS_DIR, dive, fetch_cached
+
+    v = _floats(at, 2)
+    if v is None:
+        print("--at takes lon,lat in degrees, e.g. 139.7671,35.6812")
+        return 1
+    if not 2 <= z_from < z_to <= 18:
+        print("Zooms must go from low to high, within 2–18.")
+        return 1
+    try:
+        video = dive(
+            workspace / MAPS_DIR / name,
+            v[0],
+            v[1],
+            sec,
+            fetch_cached(workspace / MAPS_DIR / ".tiles"),
+            z_from,
+            z_to,
+        )
+    except ImportError:
+        print("Maps need numpy and Pillow. Run filmkit with FILMKIT_EXTRA=maps.")
+        return 1
+    print(f"Wrote {video.relative_to(workspace)} ({sec:g} s). Add it as a take or footage.")
+    print("Show the credit in the film: see `footage list`.")
+    return 0
