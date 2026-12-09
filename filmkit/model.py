@@ -68,6 +68,7 @@ class MusicCue:
     volume: float = 0.5
     fade_in: float = 2.0
     fade_out: float = 3.0
+    tail_sec: float = 0.0  # seconds of ring-out added past the song's end (`music-tail`)
 
 
 @dataclass(frozen=True)

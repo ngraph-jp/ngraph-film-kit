@@ -15,7 +15,7 @@ from typing import Any
 from filmkit import cli_changes, cli_facts, cli_finish
 from filmkit import facts as fact_table
 from filmkit.animatic import NotClearedForFinal, build_animatic
-from filmkit.checks import check_figure_media, check_film
+from filmkit.checks import Issue, Rule, check_figure_media, check_film
 from filmkit.cli_tools import (
     beats_measure,
     beats_snap,
@@ -36,7 +36,7 @@ from filmkit.clips import (
     set_shown,
     set_take_start,
 )
-from filmkit.costs import read_ledger, total_usd
+from filmkit.costs import read_ledger, total_usd, tts_cost
 from filmkit.figures import built_figures, figure_path
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
 from filmkit.gsi_map import map_credits
@@ -57,7 +57,14 @@ from filmkit.model import (
     TakeUse,
 )
 from filmkit.music import cue_length
-from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
+from filmkit.narration import (
+    NoVoiceChosen,
+    Speech,
+    narrate,
+    narration_cost,
+    sample_voices,
+    spoken_text,
+)
 from filmkit.project_files import hyperframes_files, write_missing
 from filmkit.review_kit import FILE_NAMES, review_kit_files
 from filmkit.status import next_step
@@ -351,7 +358,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "figure-new":
         return cli_finish.figure_new(workspace, args.clip, args.kind)
     if args.command == "handoff":
-        return cli_finish.write_handoff(workspace, args.out)
+        return cli_finish.write_handoff(workspace, args.out, args.render)
     if args.command == "music":
         if args.music_command == "add":
             return _music_add(workspace, args)
@@ -460,10 +467,17 @@ def _check(workspace: Path) -> int:
     if film is None:
         print(f"No {FILM_FILE} in {workspace}.")
         return 1
-    issues = check_film(film) + check_figure_media(film, _figure_html(workspace))
+    figure_html = _figure_html(workspace)
+    issues = check_film(film) + check_figure_media(film, figure_html)
+    for clip_id, html in sorted(figure_html.items()):
+        left = fact_table.placeholders(html)
+        if left:
+            issues.append(
+                Issue(clip_id, Rule.FIGURE_PLACEHOLDER, f"template words left: {', '.join(left)}")
+            )
     for issue in issues:
         print(f"  {issue.subject}  {issue.rule.value}: {issue.message}")
-    unsourced = fact_table.unsourced(film, fact_table.load(workspace))
+    unsourced = fact_table.unsourced(film, fact_table.load(workspace), figure_html)
     for cut_id, num, text in unsourced:
         print(f"  {cut_id}  number_without_source: {num} in {text!r} (add it with `fact add`)")
     issues = [*issues, *unsourced]
@@ -540,6 +554,16 @@ def _narrate(workspace: Path, samples: list[str] | None, text: str | None = None
     if not film.settings.narrated:
         print("This film has no narration (music and on-screen text only).")
         print("To voice it, run: filmkit set narrated on")
+        return 1
+    voice = film.settings.voice
+    if samples:
+        lines = len(text or "") or max(
+            (len(spoken_text(c.narration)) for c in film.cuts), default=0
+        )
+        usd = sum(tts_cost(v, lines) for v in samples)
+    else:
+        usd = narration_cost(film) if voice else 0.0
+    if usd and cli_facts.over_budget(workspace, film, usd):
         return 1
     speech = speech_engine()
     if samples:

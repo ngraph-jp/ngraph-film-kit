@@ -325,3 +325,10 @@ def _run_grade(src: Path, out: Path) -> None:  # pragma: no cover - runs ffmpeg
          "-c:v", "libx264", "-crf", "14", str(out)],
         check=True,
     )  # fmt: skip
+
+
+def take_in_use(clip: AiClip) -> Take | None:
+    """The take the film shows for this clip; None when it shows the key frame (a still)."""
+    if clip.shown is Shown.STILL:
+        return None
+    return next((t for t in clip.takes if t.id == clip.chosen), None)

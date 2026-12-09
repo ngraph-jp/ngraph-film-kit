@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -56,12 +57,36 @@ def shown_texts(cut: Cut) -> tuple[str, ...]:
     return tuple(t for t in texts if t)
 
 
-def unsourced(film: Film, facts: tuple[Fact, ...]) -> list[tuple[str, str, str]]:
-    """(cut id, number, the text it is in) for each number on screen that no fact covers."""
+_HIDDEN = re.compile(r"<(style|script)\b.*?</\1>|<!--.*?-->", re.S)
+_TAG = re.compile(r"<[^>]+>")
+
+
+def figure_words(html: str) -> tuple[str, ...]:
+    """The text a built figure shows: its HTML text, not its styles, scripts or comments."""
+    text = _TAG.sub("\n", _HIDDEN.sub("", html))
+    return tuple(s.strip() for s in text.splitlines() if s.strip())
+
+
+def placeholders(html: str) -> tuple[str, ...]:
+    """Template words still waiting to be replaced: [[...]]."""
+    return tuple(re.findall(r"\[\[.*?\]\]", re.sub(r"<!--.*?-->", "", html, flags=re.S)))
+
+
+def unsourced(
+    film: Film, facts: tuple[Fact, ...], figures: Mapping[str, str] | None = None
+) -> list[tuple[str, str, str]]:
+    """(cut id, number, the text it is in) for each number on screen that no fact covers.
+
+    figures: built figure HTML by clip id; their text counts as on screen in their cut."""
     out: list[tuple[str, str, str]] = []
+    figures = figures or {}
     for cut in film.cuts:
         usable = [f.shown for f in facts if not f.cuts or cut.id in f.cuts]
-        for text in shown_texts(cut):
+        shown = list(shown_texts(cut))
+        for clip in cut.clips:
+            if clip.id in figures:
+                shown += [w for w in figure_words(figures[clip.id]) if not placeholders(w)]
+        for text in shown:
             for num in numbers_in(text):
                 if not any(num in numbers_in(s) for s in usable):
                     out.append((cut.id, num, text))

@@ -106,6 +106,7 @@ def film_to_dict(film: Film) -> dict[str, Any]:
                 "volume": m.volume,
                 "fade_in": m.fade_in,
                 "fade_out": m.fade_out,
+                "tail_sec": m.tail_sec,
             }
             for m in film.music
         ],
@@ -347,4 +348,5 @@ def _music_from_dict(m: dict[str, Any]) -> MusicCue:
         volume=m["volume"],
         fade_in=m["fade_in"],
         fade_out=m["fade_out"],
+        tail_sec=m.get("tail_sec", 0.0),
     )

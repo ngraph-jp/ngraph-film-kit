@@ -6,6 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from filmkit.clips import take_in_use
 from filmkit.costs import read_ledger, total_usd
 from filmkit.footage import credits
 from filmkit.model import AiClip, Film, FootageClip, Generated, Imported, MusicCue, Take
@@ -44,11 +45,6 @@ class Handoff:
     text: str
 
 
-def _take(clip: AiClip) -> Take | None:
-    want = clip.chosen or (clip.takes[0].id if clip.takes else None)
-    return next((t for t in clip.takes if t.id == want), None)
-
-
 def _how(take: Take) -> str:
     match take.origin:
         case Imported(source=source):
@@ -68,7 +64,9 @@ def handoff(workspace: Path, film: Film, ja: bool) -> list[Handoff]:
         ),
         ("静止画（1カット1枚）", "key frames (one still per shot)"),
         ("仮編集（静止画とナレーション）", "animatic (stills and narration)"),
+        ("ナレーション（声の生成）", "narration (generated voice)"),
         ("動画（静止画から動かし、良い秒だけ使う）", "video clips (only the good seconds used)"),
+        ("音楽（曲を置き、映像の長さを曲に合わせる）", "music (placed, and the film fitted to it)"),
         ("仕上げ（全体の色・クレジット・書き出し）", "finish (one grade, credits, render)"),
     )
     style = film.style
@@ -92,7 +90,7 @@ def handoff(workspace: Path, film: Film, ja: bool) -> list[Handoff]:
     for cut in film.cuts:
         for clip in cut.clips:
             if isinstance(clip, AiClip):
-                take = _take(clip)
+                take = take_in_use(clip)
                 used = take.path if take else (clip.keyframe.path if clip.keyframe else "-")
                 made = _how(take) if take else ("静止画" if ja else "still")
                 prompt = (clip.motion_prompt or clip.image_prompt or "").replace("|", "/")

@@ -10,7 +10,7 @@ import json
 from collections.abc import Container
 from html import escape
 
-from filmkit.clips import media_start, playback_rate
+from filmkit.clips import media_start, playback_rate, take_in_use
 from filmkit.figures import figure_path
 from filmkit.footage import is_video
 from filmkit.model import (
@@ -25,14 +25,21 @@ from filmkit.model import (
     MusicUse,
     Overlay,
     Shown,
-    Take,
     TakeUse,
     Transition,
     TransitionKind,
 )
 from filmkit.music import VOICE_OFFSET_SEC, cue_length, duck_points, voice_intervals
 from filmkit.narration import spoken_text
-from filmkit.timeline import Slot, clip_slots, cut_length, cut_starts, film_length
+from filmkit.timeline import (
+    Slot,
+    clip_slots,
+    cut_length,
+    cut_starts,
+    dissolve_overlaps,
+    film_length,
+    tag_window,
+)
 
 GSAP_URL = "https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"
 
@@ -163,7 +170,7 @@ def build_animatic(
     starts = cut_starts(film)
 
     group_runs = _group_runs(film, starts)
-    fade_in, hold_on = _dissolves(film)
+    fade_in, hold_on = dissolve_overlaps(film)
     for index, (cut, start) in enumerate(zip(film.cuts, starts, strict=True)):
         length = cut_length(cut, film.settings)
         built = {k.id for k in cut.clips} & figures
@@ -263,7 +270,7 @@ def reference_takes_in_use(film: Film) -> tuple[str, ...]:
     return tuple(
         k.id
         for k in film.ai_clips()
-        if (t := _take_used(k)) is not None
+        if (t := take_in_use(k)) is not None
         and isinstance(t.origin, Imported)
         and t.origin.use is TakeUse.REFERENCE
     )
@@ -301,20 +308,6 @@ def _music(film: Film) -> list[str]:
     return tags
 
 
-def _dissolves(film: Film) -> tuple[dict[str, float], dict[str, float]]:
-    """For each dissolve: the next cut's first clip starts half the dissolve early, fading in,
-    and the last cut's last clip plays on for the other half underneath it."""
-    fade_in: dict[str, float] = {}
-    hold_on: dict[str, float] = {}
-    for before, cut in zip(film.cuts, film.cuts[1:], strict=False):
-        tr = cut.transition
-        if tr is None or tr.kind is not TransitionKind.DISSOLVE or not before.clips:
-            continue
-        fade_in[cut.clips[0].id] = tr.sec / 2
-        hold_on[before.clips[-1].id] = tr.sec / 2
-    return fade_in, hold_on
-
-
 def _slot(slot: Slot, cut: Cut, pre: float = 0.0, post: float = 0.0, track: int = 0) -> str:
     clip = slot.clip
     sid = f"slot-{clip.id}"
@@ -323,7 +316,7 @@ def _slot(slot: Slot, cut: Cut, pre: float = 0.0, post: float = 0.0, track: int 
         f'data-track-index="{track}"'
     )
     if isinstance(clip, AiClip):
-        take = _take_used(clip)
+        take = take_in_use(clip)
         if take is not None:
             rate = playback_rate(take)
             speed = "" if rate == 1 else f'data-playback-rate="{_n(rate)}" '
@@ -415,28 +408,32 @@ def _cut_layers(
         tweens += [
             _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 0.7) for i in range(len(lines))
         ]
-    elif "／" in cut.on_screen_text:
-        lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
-        spans = "".join(
-            f'<span id="ost-{cut.id}-l{i}" class="line">{escape(t)}</span>'
-            for i, t in enumerate(lines)
-        )
-        elements.append(
-            _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2) + f"<p>{spans}</p></div>"
-        )
-        tweens += [
-            _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 1.2) for i in range(len(lines))
-        ]
     elif cut.on_screen_text and cut.text_style == "message":
+        lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
+        spans = "".join(f'<span class="line">{escape(t)}</span>' for t in lines)
         elements.append(
             _timed("div", f"ost-{cut.id}", "clip ost message", start, length, 2)
-            + f'<p id="ost-{cut.id}-in">{escape(cut.on_screen_text)}</p></div>'
+            + f'<p id="ost-{cut.id}-in">{spans}</p></div>'
         )
         tweens += [
             f'tl.fromTo("#ost-{cut.id}-in", {{ opacity: 0 }}, {{ opacity: 1, duration: 1.2, '
             f'ease: "power1.out" }}, {_n(start + 0.5)});',
             f'tl.to("#ost-{cut.id}-in", {{ opacity: 0, duration: 1, ease: "power1.in" }}, '
             f"{_n(start + max(1.7, length - 1.2))});",
+        ]
+    elif "／" in cut.on_screen_text:
+        lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
+        spans = "".join(
+            f'<span id="ost-{cut.id}-l{i}" class="line">{escape(t)}</span>'
+            for i, t in enumerate(lines)
+        )
+        style = " heading" if cut.text_style == "heading" else ""
+        elements.append(
+            _timed("div", f"ost-{cut.id}", f"clip ost{style}", start, length, 2)
+            + f"<p>{spans}</p></div>"
+        )
+        tweens += [
+            _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 1.2) for i in range(len(lines))
         ]
     elif cut.on_screen_text:
         style = " heading" if cut.text_style == "heading" else ""
@@ -446,8 +443,7 @@ def _cut_layers(
         )
         tweens.append(_fade_in(f"#ost-{cut.id}-in", start + 0.4))
     if cut.name_tag:
-        at = 0.0 if cut.tag_at is None else min(cut.tag_at, length - 1)
-        until = length if cut.tag_until is None else min(cut.tag_until, length)
+        at, until = tag_window(cut, length)
         elements.append(
             _timed(
                 "div",
@@ -460,7 +456,7 @@ def _cut_layers(
             + f'<span id="tag-{cut.id}-in">{escape(cut.name_tag)}</span></div>'
         )
         tweens.append(_fade_in(f"#tag-{cut.id}-in", start + at + (0.6 if at == 0 else 0)))
-        if cut.tag_until is not None:
+        if until < length:
             tweens.append(
                 f'tl.to("#tag-{cut.id}-in", {{ opacity: 0, duration: 0.4 }}, '
                 f"{_n(start + until - 0.4)});"
@@ -580,16 +576,10 @@ def _clip_mark(slot: Slot) -> str:
     )
 
 
-def _take_used(clip: AiClip) -> Take | None:
-    if clip.shown is Shown.STILL:
-        return None
-    return next((t for t in clip.takes if t.id == clip.chosen), None)
-
-
 def _is_still(clip: Clip) -> bool:
     """A photo or key frame on screen, which gets a slow zoom so it doesn't look frozen."""
     if isinstance(clip, AiClip):
-        return _take_used(clip) is None and clip.keyframe is not None
+        return take_in_use(clip) is None and clip.keyframe is not None
     if isinstance(clip, FootageClip):
         return clip.footage is not None and not is_video(clip.footage.path)
     return False

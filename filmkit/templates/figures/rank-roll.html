@@ -1,7 +1,8 @@
 <template>
   <!-- Several "No. 1" facts shown one after another under one heading.
-       Edit ITEMS: each is what it is (largest, first), the rank, and the year/source line.
-       Every item must be in the fact table (`filmkit fact add`), in the same words. -->
+       Replace every [[...]] (`check` lists any left); add or remove .item blocks as needed.
+       Keep the words on screen in the HTML, not in the script: `check` reads the HTML text and
+       every number in it must be in the fact table (`filmkit fact add`), in the same words. -->
   <style>
     #{{ID}}-root { position: absolute; inset: 0; overflow: hidden; background: #1f2a44; color: #f2ede4;
       font-family: "Hiragino Mincho ProN", "Shippori Mincho", "Noto Serif JP", serif; }
@@ -14,31 +15,23 @@
   </style>
   <div id="{{ID}}-root" data-composition-id="{{ID}}" data-width="1920" data-height="1080" data-duration="{{SEC}}">
     <div class="head">全国1位</div>
+    <div class="item"><div class="what">[[何の1位か（大きく、先に）]]</div><div class="rank">全国1位</div><div class="src">[[年・出どころ]]</div></div>
+    <div class="item"><div class="what">[[二つめ]]</div><div class="rank">全国1位</div><div class="src">[[年・出どころ]]</div></div>
+    <div class="item"><div class="what">[[三つめ]]</div><div class="rank">全国1位</div><div class="src">[[年・出どころ]]</div></div>
   </div>
   <script>
     (() => {
-      const ITEMS = [
-        ["何の1位か（大きく、先に）", "全国1位", "年・出どころ"],
-        ["二つめ", "全国1位", "年・出どころ"],
-        ["三つめ", "全国1位", "年・出どころ"],
-      ];
       const DURATION = {{SEC}};
       const root = document.getElementById("{{ID}}-root");
+      const items = [...root.querySelectorAll(".item")];
       const tl = gsap.timeline({ paused: true });
       tl.to(root.querySelector(".head"), { opacity: 1, duration: 0.6 }, 0.2);
-      const each = (DURATION - 1.2) / ITEMS.length;
-      ITEMS.forEach(([what, rank, src], i) => {
-        const el = document.createElement("div");
-        el.className = "item";
-        el.innerHTML = `<div class="what"></div><div class="rank"></div><div class="src"></div>`;
-        el.querySelector(".what").textContent = what;
-        el.querySelector(".rank").textContent = rank;
-        el.querySelector(".src").textContent = src;
-        root.appendChild(el);
+      const each = (DURATION - 1.2) / items.length;
+      items.forEach((el, i) => {
         const at = 0.8 + i * each;
         tl.fromTo(el, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, at);
         tl.fromTo(el.querySelector(".rank"), { scale: 1.4, opacity: 0, transformOrigin: "left center" }, { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(2)" }, at + 0.5);
-        if (i < ITEMS.length - 1) tl.to(el, { opacity: 0, y: -20, duration: 0.4 }, at + each - 0.4);
+        if (i < items.length - 1) tl.to(el, { opacity: 0, y: -20, duration: 0.4 }, at + each - 0.4);
       });
       window.__timelines = window.__timelines || {};
       window.__timelines["{{ID}}"] = tl;

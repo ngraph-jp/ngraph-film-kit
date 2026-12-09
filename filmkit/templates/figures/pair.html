@@ -1,6 +1,7 @@
 <template>
   <!-- Two numbers side by side: ours against the comparison (national value, another place, before).
-       Edit the two cards below. Both numbers must be in the fact table, in the same words. -->
+       Replace every [[...]] (`check` lists any left). Both numbers must be in the fact table,
+       in the same words; `check` reads the HTML text for them. -->
   <style>
     #{{ID}}-root { position: absolute; inset: 0; overflow: hidden; background: rgba(20, 28, 48, 0.55); color: #f2ede4;
       font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; display: flex; align-items: center; justify-content: center; gap: 96px; }
@@ -13,10 +14,10 @@
     #{{ID}}-root .src { position: absolute; bottom: 200px; width: 100%; text-align: center; font-size: 28px; opacity: 0; }
   </style>
   <div id="{{ID}}-root" data-composition-id="{{ID}}" data-width="1920" data-height="1080" data-duration="{{SEC}}">
-    <div class="title">何の数字か</div>
-    <div class="card ours"><div class="label">こちら</div><div class="value">00.0%</div></div>
-    <div class="card them"><div class="label">全国</div><div class="value">00.0%</div></div>
-    <div class="src">年・出どころ</div>
+    <div class="title">[[何の数字か]]</div>
+    <div class="card ours"><div class="label">[[こちら]]</div><div class="value">[[00.0%]]</div></div>
+    <div class="card them"><div class="label">[[全国]]</div><div class="value">[[00.0%]]</div></div>
+    <div class="src">[[年・出どころ]]</div>
   </div>
   <script>
     (() => {

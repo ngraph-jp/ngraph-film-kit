@@ -37,7 +37,7 @@ Pick 2–3 clips with different motion (for example a slow push in, water, peopl
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" clip 1-1-1 1-2-1
 ```
 
-Make every take at 720p (the default and the model's native size): an approved take is the final take. Use 360p (`--resolution 360p`) only for a quick motion test you will throw away, because asking again at another resolution makes a different clip, not the same one sharper. For a 1080p film, upscale the approved 720p takes; don't regenerate them. Watch the clips with the user. Fix one shot by rewording its motion prompt (`prompt <clip> --motion "..."`) and making it again; fix every shot by changing the look (`film-style`).
+Make every take at 720p (the default and the model's native size): an approved take is the final take. Use 360p (`--resolution 360p`) only for a quick motion test you will throw away, because asking again at another resolution makes a different clip, not the same one sharper. The film is laid out at 1920×1080 and the 720p takes are scaled up in the render, so don't regenerate them at 1080p. Watch the clips with the user. Fix one shot by rewording its motion prompt (`prompt <clip> --motion "..."`) and making it again; fix every shot by changing the look (`film-style`).
 
 ## 2. The rest, in batches by part
 
@@ -86,7 +86,7 @@ Set the most the film may spend, with the user, before the first paid step:
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" set budget_usd 40
 ```
 
-`keyframe` and `clip` then refuse any batch that would take the logged total (`cost`) past it, and say how much is left. Raise it only with the user's OK (`set budget_usd <amount>`, or `off`). The estimate-and-ask rule still applies under the cap.
+`keyframe`, `clip` and `narrate` then refuse any batch that would take the logged total (`cost`) past it, and say how much is left. Raise it only with the user's OK (`set budget_usd <amount>`, or `off`). The estimate-and-ask rule still applies under the cap.
 
 ## Takes made elsewhere
 

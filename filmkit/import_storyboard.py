@@ -192,7 +192,7 @@ def _cut(raw: Mapping[str, Any]) -> Cut:
         clips=tuple(_clip(k) for k in raw["clips"]),
         transition=_transition(raw.get("transition"), raw["id"]),
         tag_at=_opt_sec(raw.get("tag_at")),
-        tag_until=_opt_sec(raw.get("tag_until")),
+        tag_until=_tag_until(raw),
         text_style=_text_style(raw.get("text_style", ""), raw["id"]),
     )
 
@@ -202,6 +202,13 @@ TEXT_STYLES = ("", "heading", "message")
 
 def _opt_sec(value: Any) -> float | None:
     return None if value is None else round(float(value), 1)
+
+
+def _tag_until(raw: Mapping[str, Any]) -> float | None:
+    until = _opt_sec(raw.get("tag_until"))
+    if until is not None and until <= (_opt_sec(raw.get("tag_at")) or 0.0):
+        raise StoryboardError(f"cut {raw['id']}: tag_until must come after tag_at")
+    return until
 
 
 def _text_style(value: str, cut_id: str) -> str:

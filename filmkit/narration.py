@@ -94,3 +94,15 @@ def sample_voices(
         )
         paths.append(path)
     return paths
+
+
+def narration_cost(film: Film) -> float:
+    """What `narrate` would spend: the lines that are new or changed, in the chosen voice."""
+    voice = film.settings.voice
+    if voice is None:
+        return 0.0
+    return sum(
+        tts_cost(voice, len(spoken_text(c.narration)))
+        for c in film.cuts
+        if needs_voice(c) and not is_voiced_current(c, voice)
+    )

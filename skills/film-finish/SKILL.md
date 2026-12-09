@@ -11,20 +11,20 @@ Nothing here costs money. Do it after the director approves the last draft, and 
 
 When the film is cut to a track, the film ends with the track: don't cut the song off, and don't let it stop before the picture does.
 
-```sh
-"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" fit-music
-"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" fit-music --apply
-```
-
-It lengthens or shortens cuts a tenth of a second at a time until the film ends where the first track ends (`--end <seconds>` for another point), within the storyboard rules and the takes' lengths, and leaves cuts timed by their narration alone. Show the list to the director before `--apply`. If it can't get there, it says so: add or drop a shot, or start the music later. Then run `snap` again if the film is cut on the beat (`film-music`).
-
-If the last chord stops dead, let it ring on past the end of the file:
+If the last chord stops dead, first let it ring on past the end of the file (once per track):
 
 ```sh
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" music-tail 1 --sec 4
 ```
 
-It adds an echo of the last second only, fading over `--sec`; the song itself is not changed and the original file stays. Use it when the picture holds after the song ends (credits over the last shot).
+It adds an echo of the last second only, fading over `--sec`; the song itself is not changed and the original file stays. Then fit the film to the music, ring-out included:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" fit-music
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" fit-music --apply
+```
+
+It lengthens or shortens cuts a tenth of a second at a time until the film ends where the music ends (the last track, or a cue's `--length`; `--end <seconds>` for another point), within the storyboard rules and the takes' lengths, and leaves cuts timed by their narration alone. Show the list to the director before `--apply`. If it can't get there, it says so: add or drop a shot, or start the music later. Then run `snap` again if the film is cut on the beat (`film-music`), and `check` (a longer last cut can need a longer take).
 
 ## 2. One grade over every shot
 
@@ -45,7 +45,7 @@ Every shot gets the same finishing grade, so AI shots, footage and stills sit to
 "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" set credits_sec 6
 ```
 
-Lines are separated by `|`. The credits sit over the film's last seconds (`credits_sec`, default 5), on a dark plate so they read over any picture, and end on the picture rather than black. The film's own lines come first; every line a licence asks for (footage, GSI maps) is added after them by itself, so never type those. Ask the user what to name for the music and the voice: a paid ElevenLabs voice and Suno need no credit, the free ElevenLabs plan does (see `film-narration`, `film-music`).
+Lines are separated by `|`. The credits sit over the film's last seconds (`credits_sec`, default 5), on a dark plate so they read over any picture, and end on the picture rather than black. They sit where name tags do, so `check` flags a tag still up when they come in (`credits_over_tag`): end the tag earlier with `tag_until`, or shorten `credits_sec`. The film's own lines come first; every line a licence asks for (footage, GSI maps) is added after them by itself, so never type those. Ask the user what to name for the music and the voice: a paid ElevenLabs voice and Suno need no credit, the free ElevenLabs plan does (see `film-narration`, `film-music`).
 
 ## 4. Final render and checks
 
@@ -69,7 +69,7 @@ Lines are separated by `|`. The credits sit over the film's last seconds (`credi
 ## 5. Hand it over
 
 ```sh
-"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" handoff
+"${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<film folder>" handoff --render "/tmp/film-final-lead.mp4"
 ```
 
-It writes `handoff/` with how the film was made (steps, look, money spent), every shot (what is in use, how it was made, its prompt) and every source (music, footage, maps, credits). Put the final render, the fact table and the change ledger in the same folder, and send that folder only, never the whole film folder (it holds keys and working files).
+It writes `handoff/` with how the film was made (steps, look, money spent), every shot (what is on screen, how it was made, its prompt) and every source (music, footage, maps, credits), and copies in the final render, the fact table and the change ledger. Send that folder only, never the whole film folder (it holds keys and working files).

@@ -82,8 +82,14 @@ def test_a_name_tag_can_come_in_and_go_mid_cut(storyboard_raw: dict[str, Any]) -
     assert m and (float(m.group(1)), float(m.group(2))) == (13, 4)
     assert 'tl.to("#tag-1-2-in", { opacity: 0' in html
     assert not any(i.rule is Rule.TAG_TIMES for i in check_film(film))
-    c["tag_at"] = 20
-    assert any(i.rule is Rule.TAG_TIMES for i in check_film(import_storyboard(storyboard_raw)))
+    c["tag_at"], c["tag_until"] = 20, None
+    late = import_storyboard(storyboard_raw)
+    assert any(i.rule is Rule.TAG_TIMES for i in check_film(late))
+    m = re.search(r'id="tag-1-2"[^>]*data-duration="([\d.-]+)"', build_animatic(late, draft=True))
+    assert m and float(m.group(1)) >= 1  # kept inside the cut, never a negative length
+    c["tag_at"], c["tag_until"] = 8, 5
+    with pytest.raises(StoryboardError):
+        import_storyboard(storyboard_raw)
 
 
 def test_the_film_stretches_to_end_with_its_music(storyboard_raw: dict[str, Any]) -> None:
