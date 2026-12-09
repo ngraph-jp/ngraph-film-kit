@@ -241,6 +241,9 @@ class Cut:
     clips: tuple[Clip, ...]
     voiced: Narration | None = None
     transition: Transition | None = None  # None: a hard cut
+    tag_at: float | None = None  # name tag appears this many seconds into the cut (None: 0.6)
+    tag_until: float | None = None  # and goes this many seconds in (None: to the end)
+    text_style: str = ""  # "": as usual; "heading": large, with a gold rule
 
 
 @dataclass(frozen=True)
@@ -265,6 +268,11 @@ class Settings:
     references_dir: str | None = None  # reference images folder, relative to the workspace
     tag_plate: bool = False  # name tags on a translucent indigo plate (readable on any footage)
     budget_usd: float | None = None  # paid steps refuse to go past this total; None: no cap
+    credit_lines: tuple[str, ...] = ()  # end credit lines of our own (who made it, music, voice)
+    credits_sec: float = 5.0  # the end credits sit over the film's last seconds
+    finish_brightness: float = 1.0  # one finishing grade over every shot (not the text)
+    finish_contrast: float = 1.0
+    finish_saturation: float = 1.0
 
 
 @dataclass(frozen=True)

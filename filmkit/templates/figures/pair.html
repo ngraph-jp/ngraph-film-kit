@@ -1,0 +1,33 @@
+<template>
+  <!-- Two numbers side by side: ours against the comparison (national value, another place, before).
+       Edit the two cards below. Both numbers must be in the fact table, in the same words. -->
+  <style>
+    #{{ID}}-root { position: absolute; inset: 0; overflow: hidden; background: rgba(20, 28, 48, 0.55); color: #f2ede4;
+      font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; display: flex; align-items: center; justify-content: center; gap: 96px; }
+    #{{ID}}-root .title { position: absolute; top: 150px; width: 100%; text-align: center; font-size: 56px;
+      font-family: "Hiragino Mincho ProN", "Shippori Mincho", "Noto Serif JP", serif; opacity: 0; }
+    #{{ID}}-root .card { width: 620px; padding: 48px 56px; background: rgba(31, 42, 68, 0.9); border-top: 4px solid #c8873a; opacity: 0; }
+    #{{ID}}-root .card.them { border-top-color: #8a8f99; }
+    #{{ID}}-root .label { font-size: 36px; opacity: 0.85; }
+    #{{ID}}-root .value { font-size: 132px; font-weight: 700; line-height: 1.1; margin-top: 12px; font-variant-numeric: tabular-nums; }
+    #{{ID}}-root .src { position: absolute; bottom: 200px; width: 100%; text-align: center; font-size: 28px; opacity: 0; }
+  </style>
+  <div id="{{ID}}-root" data-composition-id="{{ID}}" data-width="1920" data-height="1080" data-duration="{{SEC}}">
+    <div class="title">何の数字か</div>
+    <div class="card ours"><div class="label">こちら</div><div class="value">00.0%</div></div>
+    <div class="card them"><div class="label">全国</div><div class="value">00.0%</div></div>
+    <div class="src">年・出どころ</div>
+  </div>
+  <script>
+    (() => {
+      const root = document.getElementById("{{ID}}-root");
+      const tl = gsap.timeline({ paused: true });
+      tl.to(root.querySelector(".title"), { opacity: 1, duration: 0.6 }, 0.2);
+      tl.fromTo(root.querySelector(".card.them"), { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6 }, 0.8);
+      tl.fromTo(root.querySelector(".card.ours"), { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6 }, 1.5);
+      tl.to(root.querySelector(".src"), { opacity: 0.7, duration: 0.6 }, 2.2);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["{{ID}}"] = tl;
+    })();
+  </script>
+</template>

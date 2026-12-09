@@ -62,6 +62,8 @@ FILMKIT_EXTRA=beats "${CLAUDE_PLUGIN_ROOT}/scripts/filmkit.sh" --workspace "<fil
 
 `beats` measures the first music cue's beats, bar starts and rises (where the music suddenly gets louder) into `music/<track>.beats.json`. `snap` shows the lengths it would change and how far the picture changes sit from the beat before and after: each cut starts on a bar (or the nearest beat), each clip change inside a cut lands on a beat, and each rise gets a change of picture. The film's length stays the same. It won't break the storyboard rules or make a clip longer than its take can play, and it leaves alone cuts lengthened by their narration and the cuts named in `--keep` (keep an opening or an ending timed by hand). Show the list to the director; with their OK, run it again with `--apply`, which writes the lengths into the storyboard and re-imports it. Run it again after any change of lengths.
 
+To end the film with the song instead of cutting it off, see `fit-music` and `music-tail` in `film-finish`.
+
 ## 4. Before the final render
 
 `animatic --final` refuses reference music. Replace each reference track with a cleared one (`music clear`, then `music add ... --use cleared`). Do not re-mark a track as cleared unless the user confirms they may use it.

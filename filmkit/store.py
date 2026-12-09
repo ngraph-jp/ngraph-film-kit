@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import tempfile
@@ -82,6 +83,11 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "references_dir": s.references_dir,
             "tag_plate": s.tag_plate,
             "budget_usd": s.budget_usd,
+            "credit_lines": list(s.credit_lines),
+            "credits_sec": s.credits_sec,
+            "finish_brightness": s.finish_brightness,
+            "finish_contrast": s.finish_contrast,
+            "finish_saturation": s.finish_saturation,
         },
         "storyboard_source": film.storyboard_source,
         "approvals": sorted(g.value for g in film.approvals),
@@ -120,12 +126,17 @@ def film_from_dict(d: dict[str, Any]) -> Film:
             Part(PartNo(p["no"]), p["name"], p["summary"], p["question"]) for p in d["parts"]
         ),
         cuts=tuple(_cut_from_dict(c) for c in d["cuts"]),
-        settings=Settings(**d["settings"]),
+        settings=_settings(d["settings"]),
         approvals=frozenset(Gate(g) for g in d["approvals"]),
         style=None if d["style"] is None else Style(d["style"]["look"], d["style"]["avoid"]),
         music=tuple(_music_from_dict(m) for m in d.get("music", [])),
         storyboard_source=d.get("storyboard_source"),
     )
+
+
+def _settings(d: dict[str, Any]) -> Settings:
+    s = Settings(**{k: v for k, v in d.items() if k != "credit_lines"})
+    return dataclasses.replace(s, credit_lines=tuple(d.get("credit_lines", ())))
 
 
 def _cut_to_dict(c: Cut) -> dict[str, Any]:
@@ -152,6 +163,9 @@ def _cut_to_dict(c: Cut) -> dict[str, Any]:
         if c.transition is None
         else {"kind": c.transition.kind.value, "sec": c.transition.sec},
         "clips": [_clip_to_dict(k) for k in c.clips],
+        "tag_at": c.tag_at,
+        "tag_until": c.tag_until,
+        "text_style": c.text_style,
     }
 
 
@@ -175,6 +189,9 @@ def _cut_from_dict(d: dict[str, Any]) -> Cut:
         transition=None
         if (t := d.get("transition")) is None
         else Transition(TransitionKind(t["kind"]), t["sec"]),
+        tag_at=d.get("tag_at"),
+        tag_until=d.get("tag_until"),
+        text_style=d.get("text_style", ""),
     )
 
 

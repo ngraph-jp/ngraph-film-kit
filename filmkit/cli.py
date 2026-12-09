@@ -12,7 +12,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from filmkit import cli_changes, cli_facts
+from filmkit import cli_changes, cli_facts, cli_finish
 from filmkit import facts as fact_table
 from filmkit.animatic import NotClearedForFinal, build_animatic
 from filmkit.checks import check_figure_media, check_film
@@ -88,6 +88,11 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "references_dir": str,
     "tag_plate": parse_switch,
     "budget_usd": cli_facts.parse_budget,
+    "credit_lines": lambda v: tuple(s.strip() for s in v.split("|") if s.strip()),
+    "credits_sec": float,
+    "finish_brightness": float,
+    "finish_contrast": float,
+    "finish_saturation": float,
 }
 
 
@@ -242,6 +247,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     madd.add_argument("--fade-out", type=float, default=3.0, help="seconds")
     msub.add_parser("list", help="show the music cues")
     msub.add_parser("clear", help="remove all music cues")
+    cli_finish.add_parsers(sub)
     ftg = sub.add_parser("footage", help="attach licensed real footage to 【実写】 clips")
     fsub = ftg.add_subparsers(dest="footage_command", required=True)
     fset = fsub.add_parser("set", help="copy a licensed photo or video into the film folder")
@@ -338,6 +344,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cli_facts.run_tags(workspace)
     if args.command == "shown":
         return _shown(workspace, args.as_, args.clips)
+    if args.command == "fit-music":
+        return cli_finish.fit_music(workspace, args.end, args.apply, _import)
+    if args.command == "music-tail":
+        return cli_finish.music_tail(workspace, args.cue, args.sec)
+    if args.command == "figure-new":
+        return cli_finish.figure_new(workspace, args.clip, args.kind)
+    if args.command == "handoff":
+        return cli_finish.write_handoff(workspace, args.out)
     if args.command == "music":
         if args.music_command == "add":
             return _music_add(workspace, args)
@@ -464,7 +478,12 @@ def _animatic(workspace: Path, final: bool) -> int:
         return 1
     write_missing(workspace, hyperframes_files(film.title))
     try:
-        html = build_animatic(film, draft=not final, figures=built_figures(workspace))
+        html = build_animatic(
+            film,
+            draft=not final,
+            figures=built_figures(workspace),
+            credits=_licensed(workspace, film),
+        )
     except NotClearedForFinal as e:
         print(f"Not built: {e}.")
         return 1
@@ -648,7 +667,10 @@ def _keyframe(
         print(f"  failed {clip_id}: {error}")
     print(f"Made {count - len(failed)} of {count}.")
     (workspace / "index.html").write_text(
-        build_animatic(film, draft=True, figures=built_figures(workspace)), "utf-8"
+        build_animatic(
+            film, draft=True, figures=built_figures(workspace), credits=_licensed(workspace, film)
+        ),
+        "utf-8",
     )
     print("Rebuilt the animatic (index.html).")
     _cost(workspace)
@@ -801,9 +823,17 @@ def _take_add(workspace: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def _licensed(workspace: Path, film: Film) -> tuple[str, ...]:
+    """Credit lines the footage and map licences ask for."""
+    return credits(film) + map_credits(workspace)
+
+
 def _rebuild_animatic(workspace: Path, film: Film) -> None:
     (workspace / "index.html").write_text(
-        build_animatic(film, draft=True, figures=built_figures(workspace)), "utf-8"
+        build_animatic(
+            film, draft=True, figures=built_figures(workspace), credits=_licensed(workspace, film)
+        ),
+        "utf-8",
     )
     print("Rebuilt the animatic (index.html).")
 

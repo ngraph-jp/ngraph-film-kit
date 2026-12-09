@@ -33,6 +33,16 @@ Run `check` and fix every issue with the user before moving on:
 - Every number on screen is in the fact table, with its source and year, in the exact words it may be shown in. `check` lists numbers without one (`number_without_source`).
 - Clip lengths add up to the cut length.
 
+## Text on screen
+
+Besides `on_screen_text`, a cut may say how it is shown:
+
+- `"text_style": "heading"`: large, with a short gold rule under it, for the opening of a part.
+- `"text_style": "message"`: the film's message, in the centre, fading in slowly and out before the cut ends. Write it without 、 or 。 (`check` flags them); break lines with ／ only if the director wants. Use it a few times in a film at most.
+- `"tag_at": 3, "tag_until": 8`: the name tag comes in 3 s into the cut and goes at 8 s, for a cut whose subject appears partway. Either may be left out (from the start, to the end).
+
+Numbers shown as a card (several "No. 1" facts one after another, or ours beside the national value) are built figures: `figure-new <clip> --kind rank-roll` or `--kind pair` writes a starting card in `figures/`. Replace its placeholder words with rows from the fact table, exactly as recorded; after that the file is the user's and the plugin never changes it.
+
 ## The fact table
 
 Before a number goes into the storyboard, find where it comes from (the statistics office, ministry or company that published it, and the table or report) and record it:

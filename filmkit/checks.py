@@ -33,6 +33,8 @@ class Rule(Enum):
     CLIPS_DONT_FILL_CUT = "clips_dont_fill_cut"
     TAKE_TOO_SHORT = "take_too_short"
     FIGURE_MEDIA_NOT_IN_USE = "figure_media_not_in_use"
+    MESSAGE_PUNCTUATION = "message_punctuation"
+    TAG_TIMES = "tag_times"
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,16 @@ def check_cut(cut: Cut, length: float, narrated: bool = True) -> list[Issue]:
             )
         if count_numbers(cut.figure.text) > 1:
             issues.append(Issue(cut.id, Rule.MORE_THAN_ONE_NUMBER, f"{cut.figure.text!r}"))
+    if cut.text_style == "message" and re.search(r"[、。，．]", cut.on_screen_text):
+        issues.append(
+            Issue(cut.id, Rule.MESSAGE_PUNCTUATION, "a message is shown without 、 or 。")
+        )
+    at = cut.tag_at or 0.0
+    until = length if cut.tag_until is None else cut.tag_until
+    if cut.name_tag and not 0 <= at < until <= length:
+        issues.append(
+            Issue(cut.id, Rule.TAG_TIMES, f"tag from {at:g} s to {until:g} s in a {length:g} s cut")
+        )
     return issues
 
 

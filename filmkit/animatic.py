@@ -95,6 +95,14 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .ost.title p { font-size: 132px; line-height: 1.35; }
 .ost.title p span { display: block; }
 .ost.title.many p { font-size: 84px; }
+.ost.heading p { font-size: 120px; letter-spacing: 0.06em; }
+.ost.heading p::after { content: ""; display: block; width: 160px; height: 4px; margin: 28px auto 0;
+  background: var(--amber); }
+.ost.message p { font-size: 64px; letter-spacing: 0.12em; line-height: 1.9; }
+.credits { z-index: 16; }
+.credits p { position: absolute; right: 120px; bottom: 170px; text-align: right; font-size: 26px;
+  line-height: 1.7; color: #fff; background: rgba(15, 20, 32, 0.62); padding: 18px 28px; }
+.credits p span { display: block; }
 .tag { z-index: 11; }
 .tag span { position: absolute; right: 144px; bottom: 140px; font-size: 34px; color: var(--washi);
   border-left: 6px solid var(--amber); padding: 6px 18px;
@@ -124,11 +132,19 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 """
 
 
-def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset()) -> str:
+def build_animatic(
+    film: Film,
+    draft: bool,
+    figures: frozenset[str] = frozenset(),
+    credits: tuple[str, ...] = (),
+) -> str:
     """Draft adds clip labels and narration subtitles for review; final leaves them out.
 
     figures: clip ids with a built figure file, mounted in place of (figure clips) or over
     (AI and footage clips) the clip. A cut with one leaves its number and title to the figure.
+
+    credits: lines the licences ask for (footage, maps); shown after the film's own
+    `credit_lines` over its last `credits_sec` seconds.
 
     A final build refuses music and takes marked for reference only.
     """
@@ -211,6 +227,9 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 f'data-track-index="5"></audio>'
             )
 
+    el, tw = _credits(film, credits)
+    elements += el
+    tweens += tw
     elements += _music(film)
     body = "\n      ".join(elements)
     script = "\n      ".join(tweens)
@@ -221,7 +240,7 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
     <meta name="viewport" content="width=1920, height=1080" />
     <title>{escape(film.title)}</title>
     <script src="{GSAP_URL}"></script>
-    <style>{CSS}</style>
+    <style>{CSS}{_finish_css(film)}</style>
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="{_n(film_length(film))}"
@@ -408,26 +427,76 @@ def _cut_layers(
         tweens += [
             _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 1.2) for i in range(len(lines))
         ]
-    elif cut.on_screen_text:
+    elif cut.on_screen_text and cut.text_style == "message":
         elements.append(
-            _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2)
+            _timed("div", f"ost-{cut.id}", "clip ost message", start, length, 2)
+            + f'<p id="ost-{cut.id}-in">{escape(cut.on_screen_text)}</p></div>'
+        )
+        tweens += [
+            f'tl.fromTo("#ost-{cut.id}-in", {{ opacity: 0 }}, {{ opacity: 1, duration: 1.2, '
+            f'ease: "power1.out" }}, {_n(start + 0.5)});',
+            f'tl.to("#ost-{cut.id}-in", {{ opacity: 0, duration: 1, ease: "power1.in" }}, '
+            f"{_n(start + max(1.7, length - 1.2))});",
+        ]
+    elif cut.on_screen_text:
+        style = " heading" if cut.text_style == "heading" else ""
+        elements.append(
+            _timed("div", f"ost-{cut.id}", f"clip ost{style}", start, length, 2)
             + f'<p id="ost-{cut.id}-in">{escape(cut.on_screen_text)}</p></div>'
         )
         tweens.append(_fade_in(f"#ost-{cut.id}-in", start + 0.4))
     if cut.name_tag:
+        at = 0.0 if cut.tag_at is None else min(cut.tag_at, length - 1)
+        until = length if cut.tag_until is None else min(cut.tag_until, length)
         elements.append(
             _timed(
                 "div",
                 f"tag-{cut.id}",
                 "clip tag plate" if tag_plate else "clip tag",
-                start,
-                length,
+                start + at,
+                until - at,
                 3,
             )
             + f'<span id="tag-{cut.id}-in">{escape(cut.name_tag)}</span></div>'
         )
-        tweens.append(_fade_in(f"#tag-{cut.id}-in", start + 0.6))
+        tweens.append(_fade_in(f"#tag-{cut.id}-in", start + at + (0.6 if at == 0 else 0)))
+        if cut.tag_until is not None:
+            tweens.append(
+                f'tl.to("#tag-{cut.id}-in", {{ opacity: 0, duration: 0.4 }}, '
+                f"{_n(start + until - 0.4)});"
+            )
     return elements, tweens
+
+
+def _credits(film: Film, licensed: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """End credits over the film's last seconds: the film's own lines, then the licences'."""
+    lines = tuple(dict.fromkeys((*film.settings.credit_lines, *licensed)))
+    if not lines:
+        return [], []
+    total = film_length(film)
+    sec = min(film.settings.credits_sec, total)
+    rows = "".join(f"<span>{escape(t)}</span>" for t in lines)
+    return (
+        [
+            _timed("div", "credits", "clip credits", total - sec, sec, 6)
+            + f'<p id="credits-in">{rows}</p></div>'
+        ],
+        [
+            f'tl.fromTo("#credits-in", {{ opacity: 0 }}, {{ opacity: 1, duration: 0.8 }}, '
+            f"{_n(total - sec + 0.2)});"
+        ],
+    )
+
+
+def _finish_css(film: Film) -> str:
+    """One finishing grade over every picture (not the text laid over it)."""
+    s = film.settings
+    if (s.finish_brightness, s.finish_contrast, s.finish_saturation) == (1.0, 1.0, 1.0):
+        return ""
+    return (
+        f"\n.slot {{ filter: brightness({s.finish_brightness:g}) "
+        f"contrast({s.finish_contrast:g}) saturate({s.finish_saturation:g}); }}\n"
+    )
 
 
 GLITCH_BANDS = (  # top, height, colour, x shift: a fixed pattern, so every build is the same

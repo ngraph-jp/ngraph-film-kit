@@ -303,3 +303,31 @@ def write_lengths(storyboard: dict[str, Any], film: Film) -> dict[str, Any]:
             if clip is not None:
                 k["sec"] = clip.planned_sec
     return out
+
+
+def stretch_to(film: Film, target_sec: float) -> tuple[Film, list[Move]]:
+    """Lengthen or shorten cuts a tenth at a time, round the film, until it lasts `target_sec`
+    (the music's length, so the track plays whole instead of being cut). Each step changes a
+    cut's last clip, within the storyboard rules and the takes' lengths; cuts stretched by their
+    narration stay as they are.
+    """
+    lengths = _Lengths(film, frozenset())
+    left = _tenths(target_sec) - sum(_tenths(cut_length(c, film.settings)) for c in film.cuts)
+    step = 1 if left > 0 else -1
+    moved = True
+    while left and moved:
+        moved = False
+        for i, cut in enumerate(film.cuts):
+            if not left:
+                break
+            if not (lengths.free[i] and cut.clips):
+                continue
+            if lengths.cuts[i] + step < CUT_MIN_SEC * 10:
+                continue
+            if not _clip_ok(cut.clips[-1], lengths.clips[i][-1] + step):
+                continue
+            lengths.cuts[i] += step
+            lengths.clips[i][-1] += step
+            left -= step
+            moved = True
+    return _apply(film, lengths)
