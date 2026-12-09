@@ -1,6 +1,6 @@
 [project]
 name = "filmkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agent plugin scripts that walk a user through making a short narrated film with AI."
 readme = "README.md"
 license = "MIT"

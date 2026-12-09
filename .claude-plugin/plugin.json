@@ -1,6 +1,6 @@
 {
   "name": "ngraph-film-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Walks you through making a short narrated film with AI: storyboard, HTML animatic, narration, key frames, AI video clips and the final edit, stopping for your approval at every step.",
   "author": {
     "name": "NGraph"
