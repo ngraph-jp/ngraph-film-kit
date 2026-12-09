@@ -39,7 +39,7 @@ The draft animatic's review label in the top right (part, cut id, length, mode) 
 
 Each AI shot is either an AI video or its key frame held still (`shown video|still <clip ids>`); only videos are sent to Gemini Omni, so marking shots still is the main way to cut the clip budget.
 
-Music (`film-music`) can be added any time after narration; it isn't a gate, but the final build refuses music not cleared for use.
+Music (`film-music`) can be added any time after narration; it isn't a gate, but the final build refuses music not cleared for use. Ask about music early, at the storyboard: if the user has none, `film-music` leads them through making a track with Suno, and choosing between tries takes a round with the director.
 
 The order puts cheap steps first: the key frames (one still per AI shot, a few cents each) go into the first animatic, so the director judges structure and look together before any video money is spent.
 
