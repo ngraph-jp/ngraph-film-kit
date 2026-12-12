@@ -7,10 +7,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 
-from filmkit.clips import seconds_left
+from filmkit.clips import media_start, seconds_left, take_in_use
 from filmkit.model import AiClip, Cut, FigureClip, Film, Overlay, Shown
 from filmkit.narration import spoken_text
-from filmkit.timeline import clip_slots, cut_length
+from filmkit.timeline import clip_slots, cut_length, dissolve_overlaps, tag_window
 
 FIGURE_MIN_SEC = 5
 AI_CLIP_MIN_SEC = 2  # the take is longer: handles, and the model makes at least 3 s
@@ -33,6 +33,11 @@ class Rule(Enum):
     CLIPS_DONT_FILL_CUT = "clips_dont_fill_cut"
     TAKE_TOO_SHORT = "take_too_short"
     FIGURE_MEDIA_NOT_IN_USE = "figure_media_not_in_use"
+    MESSAGE_PUNCTUATION = "message_punctuation"
+    TAG_TIMES = "tag_times"
+    FIGURE_PLACEHOLDER = "figure_placeholder"
+    DISSOLVE_TAKE = "dissolve_take"
+    CREDITS_OVER_TAG = "credits_over_tag"
 
 
 @dataclass(frozen=True)
@@ -44,10 +49,73 @@ class Issue:
 
 def check_film(film: Film) -> list[Issue]:
     return [
-        issue
-        for cut in film.cuts
-        for issue in check_cut(cut, cut_length(cut, film.settings), film.settings.narrated)
+        *(
+            issue
+            for cut in film.cuts
+            for issue in check_cut(cut, cut_length(cut, film.settings), film.settings.narrated)
+        ),
+        *_dissolve_takes(film),
+        *_credits_over_tags(film),
     ]
+
+
+def _dissolve_takes(film: Film) -> list[Issue]:
+    """A dissolve plays the shot before half the dissolve longer, and the shot after half the
+    dissolve earlier: the takes must have those seconds."""
+    early, late = dissolve_overlaps(film)
+    issues: list[Issue] = []
+    for cut in film.cuts:
+        for slot in clip_slots(cut, 0.0, cut_length(cut, film.settings)):
+            clip = slot.clip
+            take = take_in_use(clip) if isinstance(clip, AiClip) else None
+            if take is None:
+                continue
+            post = late.get(clip.id, 0.0)
+            if post and seconds_left(take, slot.duration) < slot.duration + post - 0.05:
+                issues.append(
+                    Issue(
+                        clip.id,
+                        Rule.DISSOLVE_TAKE,
+                        f"the dissolve after it needs {post:g} s more than {take.id} has",
+                    )
+                )
+            pre = early.get(clip.id, 0.0)
+            if pre and media_start(take, slot.duration) < pre - 0.05:
+                issues.append(
+                    Issue(
+                        clip.id,
+                        Rule.DISSOLVE_TAKE,
+                        f"the dissolve into it needs {pre:g} s before its start in {take.id}; "
+                        f"choose a later --start",
+                    )
+                )
+    return issues
+
+
+def _credits_over_tags(film: Film) -> list[Issue]:
+    """The end credits sit where name tags do (bottom right)."""
+    lines = film.settings.credit_lines
+    if not lines:
+        return []
+    total = sum(cut_length(c, film.settings) for c in film.cuts)
+    begin = total - film.settings.credits_sec
+    issues: list[Issue] = []
+    t = 0.0
+    for cut in film.cuts:
+        length = cut_length(cut, film.settings)
+        if cut.name_tag:
+            _, until = tag_window(cut, length)
+            if t + until > begin + 0.05:
+                issues.append(
+                    Issue(
+                        cut.id,
+                        Rule.CREDITS_OVER_TAG,
+                        "its name tag is still up when the end credits come in; end it earlier "
+                        "(tag_until) or shorten credits_sec",
+                    )
+                )
+        t += length
+    return issues
 
 
 def check_cut(cut: Cut, length: float, narrated: bool = True) -> list[Issue]:
@@ -92,6 +160,16 @@ def check_cut(cut: Cut, length: float, narrated: bool = True) -> list[Issue]:
             )
         if count_numbers(cut.figure.text) > 1:
             issues.append(Issue(cut.id, Rule.MORE_THAN_ONE_NUMBER, f"{cut.figure.text!r}"))
+    if cut.text_style == "message" and re.search(r"[、。，．]", cut.on_screen_text):
+        issues.append(
+            Issue(cut.id, Rule.MESSAGE_PUNCTUATION, "a message is shown without 、 or 。")
+        )
+    at = cut.tag_at or 0.0
+    until = length if cut.tag_until is None else cut.tag_until
+    if cut.name_tag and not (0 <= at < until <= length and until - at >= 1):
+        issues.append(
+            Issue(cut.id, Rule.TAG_TIMES, f"tag from {at:g} s to {until:g} s in a {length:g} s cut")
+        )
     return issues
 
 

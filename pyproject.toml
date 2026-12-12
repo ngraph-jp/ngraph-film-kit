@@ -1,6 +1,6 @@
 [project]
 name = "filmkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agent plugin scripts that walk a user through making a short narrated film with AI."
 readme = "README.md"
 license = "MIT"
@@ -8,7 +8,12 @@ requires-python = ">=3.12"
 dependencies = [
     "google-cloud-texttospeech>=2.38.0",
     "google-genai>=3.6.1",
+    "pillow>=11.0",
 ]
+
+[project.optional-dependencies]
+beats = ["librosa>=0.10"]  # measuring the music's beats (`filmkit beats`)
+maps = ["numpy>=2.0"]  # relief maps and dives from GSI tiles (`filmkit map`)
 
 [project.scripts]
 filmkit = "filmkit.cli:main"
@@ -43,6 +48,7 @@ addopts = "-m 'not live'"
 
 [dependency-groups]
 dev = [
+    "numpy>=2.0",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",

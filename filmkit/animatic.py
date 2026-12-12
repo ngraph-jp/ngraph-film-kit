@@ -10,7 +10,7 @@ import json
 from collections.abc import Container
 from html import escape
 
-from filmkit.clips import media_start, playback_rate
+from filmkit.clips import media_start, playback_rate, take_in_use
 from filmkit.figures import figure_path
 from filmkit.footage import is_video
 from filmkit.model import (
@@ -25,14 +25,21 @@ from filmkit.model import (
     MusicUse,
     Overlay,
     Shown,
-    Take,
     TakeUse,
     Transition,
     TransitionKind,
 )
 from filmkit.music import VOICE_OFFSET_SEC, cue_length, duck_points, voice_intervals
 from filmkit.narration import spoken_text
-from filmkit.timeline import Slot, clip_slots, cut_length, cut_starts, film_length
+from filmkit.timeline import (
+    Slot,
+    clip_slots,
+    cut_length,
+    cut_starts,
+    dissolve_overlaps,
+    film_length,
+    tag_window,
+)
 
 GSAP_URL = "https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"
 
@@ -95,10 +102,20 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 .ost.title p { font-size: 132px; line-height: 1.35; }
 .ost.title p span { display: block; }
 .ost.title.many p { font-size: 84px; }
+.ost.heading p { font-size: 120px; letter-spacing: 0.06em; }
+.ost.heading p::after { content: ""; display: block; width: 160px; height: 4px; margin: 28px auto 0;
+  background: var(--amber); }
+.ost.message p { font-size: 64px; letter-spacing: 0.12em; line-height: 1.9; }
+.credits { z-index: 16; }
+.credits p { position: absolute; right: 120px; bottom: 170px; text-align: right; font-size: 26px;
+  line-height: 1.7; color: #fff; background: rgba(15, 20, 32, 0.62); padding: 18px 28px; }
+.credits p span { display: block; }
 .tag { z-index: 11; }
 .tag span { position: absolute; right: 144px; bottom: 140px; font-size: 34px; color: var(--washi);
   border-left: 6px solid var(--amber); padding: 6px 18px;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 4px rgba(0, 0, 0, 0.6); }
+.tag.plate span { background: rgba(27, 53, 102, 0.6); color: #fff; border-left: none;
+  padding: 10px 24px; text-shadow: none; }
 .group { z-index: 12; }
 .group span { position: absolute; left: 144px; top: 96px; font-size: 30px; color: var(--washi);
   letter-spacing: 0.15em; border-left: 6px solid var(--amber); padding: 8px 18px;
@@ -122,11 +139,19 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; 
 """
 
 
-def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset()) -> str:
+def build_animatic(
+    film: Film,
+    draft: bool,
+    figures: frozenset[str] = frozenset(),
+    credits: tuple[str, ...] = (),
+) -> str:
     """Draft adds clip labels and narration subtitles for review; final leaves them out.
 
     figures: clip ids with a built figure file, mounted in place of (figure clips) or over
     (AI and footage clips) the clip. A cut with one leaves its number and title to the figure.
+
+    credits: lines the licences ask for (footage, maps); shown after the film's own
+    `credit_lines` over its last `credits_sec` seconds.
 
     A final build refuses music and takes marked for reference only.
     """
@@ -145,7 +170,8 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
     starts = cut_starts(film)
 
     group_runs = _group_runs(film, starts)
-    for cut, start in zip(film.cuts, starts, strict=True):
+    fade_in, hold_on = dissolve_overlaps(film)
+    for index, (cut, start) in enumerate(zip(film.cuts, starts, strict=True)):
         length = cut_length(cut, film.settings)
         built = {k.id for k in cut.clips} & figures
         for slot in clip_slots(cut, start, length):
@@ -153,7 +179,15 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 elements.append(_figure_mount(slot))
                 if isinstance(slot.clip, FigureClip):
                     continue
-            elements.append(_slot(slot, cut))
+            pre = fade_in.get(slot.clip.id, 0.0)
+            post = hold_on.get(slot.clip.id, 0.0)
+            track = 1 + index % 2 if pre else 0
+            elements.append(_slot(slot, cut, pre, post, track))
+            if pre:
+                tweens.append(
+                    f'tl.fromTo("#slot-{slot.clip.id}", {{ opacity: 0 }}, {{ opacity: 1, '
+                    f'duration: {_n(2 * pre)}, ease: "none" }}, {_n(slot.start - pre)});'
+                )
             if draft and film.settings.clip_marks and isinstance(slot.clip, AiClip):
                 elements.append(_clip_mark(slot))
             if _is_still(slot.clip):
@@ -161,11 +195,13 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                     f'tl.fromTo("#slot-{slot.clip.id}", {{ scale: 1 }}, '
                     f'{{ scale: 1.06, duration: {_n(slot.duration)}, ease: "none" }}, {_n(slot.start)});'
                 )
-        if cut.transition is not None:
+        if cut.transition is not None and cut.transition.kind is not TransitionKind.DISSOLVE:
             el, tw = _transition_layers(cut, cut.transition, start, built)
             elements += el
             tweens += tw
-        el, tw = _cut_layers(cut, start, length, figure_built=bool(built))
+        el, tw = _cut_layers(
+            cut, start, length, figure_built=bool(built), tag_plate=film.settings.tag_plate
+        )
         elements += el
         tweens += tw
         if cut.id in group_runs:
@@ -198,6 +234,9 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
                 f'data-track-index="5"></audio>'
             )
 
+    el, tw = _credits(film, credits)
+    elements += el
+    tweens += tw
     elements += _music(film)
     body = "\n      ".join(elements)
     script = "\n      ".join(tweens)
@@ -208,7 +247,7 @@ def build_animatic(film: Film, draft: bool, figures: frozenset[str] = frozenset(
     <meta name="viewport" content="width=1920, height=1080" />
     <title>{escape(film.title)}</title>
     <script src="{GSAP_URL}"></script>
-    <style>{CSS}</style>
+    <style>{CSS}{_finish_css(film)}</style>
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="{_n(film_length(film))}"
@@ -231,7 +270,7 @@ def reference_takes_in_use(film: Film) -> tuple[str, ...]:
     return tuple(
         k.id
         for k in film.ai_clips()
-        if (t := _take_used(k)) is not None
+        if (t := take_in_use(k)) is not None
         and isinstance(t.origin, Imported)
         and t.origin.use is TakeUse.REFERENCE
     )
@@ -269,20 +308,21 @@ def _music(film: Film) -> list[str]:
     return tags
 
 
-def _slot(slot: Slot, cut: Cut) -> str:
+def _slot(slot: Slot, cut: Cut, pre: float = 0.0, post: float = 0.0, track: int = 0) -> str:
     clip = slot.clip
     sid = f"slot-{clip.id}"
     timing = (
-        f'data-start="{_n(slot.start)}" data-duration="{_n(slot.duration)}" data-track-index="0"'
+        f'data-start="{_n(slot.start - pre)}" data-duration="{_n(slot.duration + pre + post)}" '
+        f'data-track-index="{track}"'
     )
     if isinstance(clip, AiClip):
-        take = _take_used(clip)
+        take = take_in_use(clip)
         if take is not None:
             rate = playback_rate(take)
             speed = "" if rate == 1 else f'data-playback-rate="{_n(rate)}" '
             return (
                 f'<video id="{sid}" class="clip slot" src="{escape(take.path)}" {timing} '
-                f'data-media-start="{_n(media_start(take, slot.duration))}" {speed}'
+                f'data-media-start="{_n(max(0.0, media_start(take, slot.duration) - pre))}" {speed}'
                 f"muted playsinline></video>"
             )
         if clip.keyframe is not None:
@@ -321,7 +361,7 @@ def _figure_mount(slot: Slot) -> str:
 
 
 def _cut_layers(
-    cut: Cut, start: float, length: float, figure_built: bool = False
+    cut: Cut, start: float, length: float, figure_built: bool = False, tag_plate: bool = False
 ) -> tuple[list[str], list[str]]:
     elements: list[str] = []
     tweens: list[str] = []
@@ -368,31 +408,91 @@ def _cut_layers(
         tweens += [
             _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 0.7) for i in range(len(lines))
         ]
+    elif cut.on_screen_text and cut.text_style == "message":
+        lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
+        spans = "".join(f'<span class="line">{escape(t)}</span>' for t in lines)
+        elements.append(
+            _timed("div", f"ost-{cut.id}", "clip ost message", start, length, 2)
+            + f'<p id="ost-{cut.id}-in">{spans}</p></div>'
+        )
+        tweens += [
+            f'tl.fromTo("#ost-{cut.id}-in", {{ opacity: 0 }}, {{ opacity: 1, duration: 1.2, '
+            f'ease: "power1.out" }}, {_n(start + 0.5)});',
+            f'tl.to("#ost-{cut.id}-in", {{ opacity: 0, duration: 1, ease: "power1.in" }}, '
+            f"{_n(start + max(1.7, length - 1.2))});",
+        ]
     elif "／" in cut.on_screen_text:
         lines = [t.strip() for t in cut.on_screen_text.split("／") if t.strip()]
         spans = "".join(
             f'<span id="ost-{cut.id}-l{i}" class="line">{escape(t)}</span>'
             for i, t in enumerate(lines)
         )
+        style = " heading" if cut.text_style == "heading" else ""
         elements.append(
-            _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2) + f"<p>{spans}</p></div>"
+            _timed("div", f"ost-{cut.id}", f"clip ost{style}", start, length, 2)
+            + f"<p>{spans}</p></div>"
         )
         tweens += [
             _fade_in(f"#ost-{cut.id}-l{i}", start + 0.4 + i * 1.2) for i in range(len(lines))
         ]
     elif cut.on_screen_text:
+        style = " heading" if cut.text_style == "heading" else ""
         elements.append(
-            _timed("div", f"ost-{cut.id}", "clip ost", start, length, 2)
+            _timed("div", f"ost-{cut.id}", f"clip ost{style}", start, length, 2)
             + f'<p id="ost-{cut.id}-in">{escape(cut.on_screen_text)}</p></div>'
         )
         tweens.append(_fade_in(f"#ost-{cut.id}-in", start + 0.4))
     if cut.name_tag:
+        at, until = tag_window(cut, length)
         elements.append(
-            _timed("div", f"tag-{cut.id}", "clip tag", start, length, 3)
+            _timed(
+                "div",
+                f"tag-{cut.id}",
+                "clip tag plate" if tag_plate else "clip tag",
+                start + at,
+                until - at,
+                3,
+            )
             + f'<span id="tag-{cut.id}-in">{escape(cut.name_tag)}</span></div>'
         )
-        tweens.append(_fade_in(f"#tag-{cut.id}-in", start + 0.6))
+        tweens.append(_fade_in(f"#tag-{cut.id}-in", start + at + (0.6 if at == 0 else 0)))
+        if until < length:
+            tweens.append(
+                f'tl.to("#tag-{cut.id}-in", {{ opacity: 0, duration: 0.4 }}, '
+                f"{_n(start + until - 0.4)});"
+            )
     return elements, tweens
+
+
+def _credits(film: Film, licensed: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """End credits over the film's last seconds: the film's own lines, then the licences'."""
+    lines = tuple(dict.fromkeys((*film.settings.credit_lines, *licensed)))
+    if not lines:
+        return [], []
+    total = film_length(film)
+    sec = min(film.settings.credits_sec, total)
+    rows = "".join(f"<span>{escape(t)}</span>" for t in lines)
+    return (
+        [
+            _timed("div", "credits", "clip credits", total - sec, sec, 6)
+            + f'<p id="credits-in">{rows}</p></div>'
+        ],
+        [
+            f'tl.fromTo("#credits-in", {{ opacity: 0 }}, {{ opacity: 1, duration: 0.8 }}, '
+            f"{_n(total - sec + 0.2)});"
+        ],
+    )
+
+
+def _finish_css(film: Film) -> str:
+    """One finishing grade over every picture (not the text laid over it)."""
+    s = film.settings
+    if (s.finish_brightness, s.finish_contrast, s.finish_saturation) == (1.0, 1.0, 1.0):
+        return ""
+    return (
+        f"\n.slot {{ filter: brightness({s.finish_brightness:g}) "
+        f"contrast({s.finish_contrast:g}) saturate({s.finish_saturation:g}); }}\n"
+    )
 
 
 GLITCH_BANDS = (  # top, height, colour, x shift: a fixed pattern, so every build is the same
@@ -476,16 +576,10 @@ def _clip_mark(slot: Slot) -> str:
     )
 
 
-def _take_used(clip: AiClip) -> Take | None:
-    if clip.shown is Shown.STILL:
-        return None
-    return next((t for t in clip.takes if t.id == clip.chosen), None)
-
-
 def _is_still(clip: Clip) -> bool:
     """A photo or key frame on screen, which gets a slow zoom so it doesn't look frozen."""
     if isinstance(clip, AiClip):
-        return _take_used(clip) is None and clip.keyframe is not None
+        return take_in_use(clip) is None and clip.keyframe is not None
     if isinstance(clip, FootageClip):
         return clip.footage is not None and not is_video(clip.footage.path)
     return False

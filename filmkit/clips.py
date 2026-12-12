@@ -28,6 +28,7 @@ from filmkit.model import (
     Shown,
     Take,
     TakeId,
+    TakeOrigin,
     TakeUse,
 )
 from filmkit.prompts import compose_motion_prompt
@@ -57,7 +58,8 @@ def media_start(take: Take, slot_seconds: float) -> float:
     """Where in the take's file the slot starts playing."""
     match take.origin:
         case Generated():
-            return head_trim(take.duration_s, slot_seconds)
+            start = take.origin.start_sec
+            return head_trim(take.duration_s, slot_seconds) if start is None else start
         case Imported():
             return take.origin.start_sec
 
@@ -218,16 +220,21 @@ def import_take(
 def set_take_start(
     film: Film, clip_id: ClipId, take_id: TakeId, start_sec: float, rate: float | None = None
 ) -> Film:
-    """Moves where an imported take starts, and optionally its playback rate."""
+    """Moves where a take starts, and for an imported take optionally its playback rate."""
     clip = next((k for k in film.ai_clips() if k.id == clip_id), None)
     take = None if clip is None else next((t for t in clip.takes if t.id == take_id), None)
     if take is None:
         raise ValueError(f"{clip_id} has no {take_id}")
-    if not isinstance(take.origin, Imported):
-        raise ValueError(f"{clip_id} {take_id} was made by filmkit; its start follows its handles")
-    new_rate = take.origin.rate if rate is None else rate
-    _check_timing(start_sec, new_rate, take.duration_s)
-    origin = dataclasses.replace(take.origin, start_sec=start_sec, rate=new_rate)
+    origin: TakeOrigin
+    if isinstance(take.origin, Imported):
+        new_rate = take.origin.rate if rate is None else rate
+        _check_timing(start_sec, new_rate, take.duration_s)
+        origin = dataclasses.replace(take.origin, start_sec=start_sec, rate=new_rate)
+    else:
+        if rate not in (None, 1.0):
+            raise ValueError(f"{clip_id} {take_id} was made by filmkit; it plays at its own speed")
+        _check_timing(start_sec, 1.0, take.duration_s)
+        origin = Generated(start_sec)
     moved = dataclasses.replace(take, origin=origin)
 
     def update(k: AiClip) -> AiClip:
@@ -265,3 +272,63 @@ def _map_ai(film: Film, update: Callable[[AiClip], AiClip]) -> Film:
         for c in film.cuts
     )
     return dataclasses.replace(film, cuts=cuts)
+
+
+# Softens an AI shot so it sits with filmed footage: a little blur, less saturation and contrast,
+# lifted blacks, a soft bloom on the highlights, fine grain and a light vignette. Generated
+# footage is cleaner and crisper than any camera, and that is what gives it away.
+GRADE_FILTER = (
+    "[0:v]gblur=sigma=0.7,eq=saturation=0.82:contrast=0.93:brightness=-0.01:gamma=0.97,"
+    "curves=all='0/0.035 0.5/0.47 1/0.94',colorbalance=bs=0.04:bm=0.02:rh=0.03:gh=0.01,"
+    "split[a][b];[b]curves=all='0/0 0.7/0 1/1',gblur=sigma=14[g];"
+    "[a][g]blend=all_mode=screen:all_opacity=0.35,noise=alls=7:allf=t,vignette=angle=PI/4.5,"
+    "format=yuv420p"
+)
+
+
+def grade_take(workspace: Path, film: Film, clip_id: ClipId) -> tuple[Film, Take]:
+    """Writes a softened copy of the clip's chosen take as a new take and uses it.
+
+    The original take stays, so going back is `choose <clip> <old take>`.
+    """
+    clip = next((k for k in film.ai_clips() if k.id == clip_id), None)
+    if clip is None:
+        raise ValueError(f"not an AI clip: {clip_id}")
+    take = next((t for t in clip.takes if t.id == clip.chosen), None)
+    if take is None:
+        raise ValueError(f"{clip_id} has no take chosen")
+    rel = _next_take_path(workspace, clip_id)
+    _run_grade(workspace / take.path, workspace / rel)
+    graded = dataclasses.replace(
+        take,
+        id=TakeId(Path(rel).stem),
+        path=rel,
+        prompt=f"{take.prompt}\n[graded from {take.id}: softened to sit with filmed footage]",
+        cost_usd=0.0,
+        created_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+    )
+
+    def update(k: AiClip) -> AiClip:
+        if k.id != clip_id:
+            return k
+        return dataclasses.replace(k, takes=(*k.takes, graded), chosen=graded.id)
+
+    return _map_ai(film, update), graded
+
+
+def _run_grade(src: Path, out: Path) -> None:  # pragma: no cover - runs ffmpeg
+    import subprocess
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-an", "-filter_complex", GRADE_FILTER,
+         "-c:v", "libx264", "-crf", "14", str(out)],
+        check=True,
+    )  # fmt: skip
+
+
+def take_in_use(clip: AiClip) -> Take | None:
+    """The take the film shows for this clip; None when it shows the key frame (a still)."""
+    if clip.shown is Shown.STILL:
+        return None
+    return next((t for t in clip.takes if t.id == clip.chosen), None)

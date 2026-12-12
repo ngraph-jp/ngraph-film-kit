@@ -5,7 +5,7 @@ description: Choose a narration voice, voice every line with Google Cloud Text-t
 
 # Step 5: Narration
 
-Cheap step: the whole film's narration costs a few cents. Output: `audio/<cut id>.wav`, one per cut, added to the animatic. Each cut grows if its line needs more time than planned (audio length + a short pause).
+Cheap step: the whole film's narration costs a few cents. Output: `audio/<cut id>.wav`, one per cut, added to the animatic. Each cut grows if its line needs more time than planned (audio length + a short pause). If the film has a spending cap (`set budget_usd`), `narrate` and voice samples stop at it like every paid step.
 
 A film with no narration (music and on-screen text only) skips this step: run `set narrated off`. The animatic then drops the voice, the subtitles and the music ducking, and the narration lines stay in the storyboard only as a guide to the flow.
 

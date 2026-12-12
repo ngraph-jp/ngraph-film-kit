@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import tempfile
@@ -80,6 +81,13 @@ def film_to_dict(film: Film) -> dict[str, Any]:
             "review_labels": s.review_labels,
             "clip_marks": s.clip_marks,
             "references_dir": s.references_dir,
+            "tag_plate": s.tag_plate,
+            "budget_usd": s.budget_usd,
+            "credit_lines": list(s.credit_lines),
+            "credits_sec": s.credits_sec,
+            "finish_brightness": s.finish_brightness,
+            "finish_contrast": s.finish_contrast,
+            "finish_saturation": s.finish_saturation,
         },
         "storyboard_source": film.storyboard_source,
         "approvals": sorted(g.value for g in film.approvals),
@@ -98,6 +106,7 @@ def film_to_dict(film: Film) -> dict[str, Any]:
                 "volume": m.volume,
                 "fade_in": m.fade_in,
                 "fade_out": m.fade_out,
+                "tail_sec": m.tail_sec,
             }
             for m in film.music
         ],
@@ -118,12 +127,17 @@ def film_from_dict(d: dict[str, Any]) -> Film:
             Part(PartNo(p["no"]), p["name"], p["summary"], p["question"]) for p in d["parts"]
         ),
         cuts=tuple(_cut_from_dict(c) for c in d["cuts"]),
-        settings=Settings(**d["settings"]),
+        settings=_settings(d["settings"]),
         approvals=frozenset(Gate(g) for g in d["approvals"]),
         style=None if d["style"] is None else Style(d["style"]["look"], d["style"]["avoid"]),
         music=tuple(_music_from_dict(m) for m in d.get("music", [])),
         storyboard_source=d.get("storyboard_source"),
     )
+
+
+def _settings(d: dict[str, Any]) -> Settings:
+    s = Settings(**{k: v for k, v in d.items() if k != "credit_lines"})
+    return dataclasses.replace(s, credit_lines=tuple(d.get("credit_lines", ())))
 
 
 def _cut_to_dict(c: Cut) -> dict[str, Any]:
@@ -150,6 +164,9 @@ def _cut_to_dict(c: Cut) -> dict[str, Any]:
         if c.transition is None
         else {"kind": c.transition.kind.value, "sec": c.transition.sec},
         "clips": [_clip_to_dict(k) for k in c.clips],
+        "tag_at": c.tag_at,
+        "tag_until": c.tag_until,
+        "text_style": c.text_style,
     }
 
 
@@ -173,6 +190,9 @@ def _cut_from_dict(d: dict[str, Any]) -> Cut:
         transition=None
         if (t := d.get("transition")) is None
         else Transition(TransitionKind(t["kind"]), t["sec"]),
+        tag_at=d.get("tag_at"),
+        tag_until=d.get("tag_until"),
+        text_style=d.get("text_style", ""),
     )
 
 
@@ -291,8 +311,10 @@ def _clip_from_dict(d: dict[str, Any]) -> Clip:
 
 def _origin_to_dict(o: TakeOrigin) -> dict[str, Any]:
     match o:
-        case Generated():
+        case Generated(start_sec=None):
             return {"type": "generated"}
+        case Generated(start_sec=start):
+            return {"type": "generated", "start_sec": start}
         case Imported():
             return {
                 "type": "imported",
@@ -305,8 +327,10 @@ def _origin_to_dict(o: TakeOrigin) -> dict[str, Any]:
 
 def _origin_from_dict(d: dict[str, Any] | None) -> TakeOrigin:
     """Takes saved before origins were recorded were all made by filmkit."""
-    if d is None or d["type"] == "generated":
+    if d is None:
         return Generated()
+    if d["type"] == "generated":
+        return Generated(d.get("start_sec"))
     if d["type"] == "imported":
         return Imported(d["source"], TakeUse(d["use"]), d["start_sec"], d.get("rate", 1.0))
     raise ValueError(f"unknown take origin {d['type']!r}")
@@ -324,4 +348,5 @@ def _music_from_dict(m: dict[str, Any]) -> MusicCue:
         volume=m["volume"],
         fade_in=m["fade_in"],
         fade_out=m["fade_out"],
+        tail_sec=m.get("tail_sec", 0.0),
     )

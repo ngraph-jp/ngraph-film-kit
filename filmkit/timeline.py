@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from filmkit.model import Clip, Cut, Film, Settings
+from filmkit.model import Clip, Cut, Film, Settings, TransitionKind
 
 
 def cut_length(cut: Cut, settings: Settings) -> float:
@@ -47,3 +47,26 @@ def clip_slots(cut: Cut, start: float, length: float) -> tuple[Slot, ...]:
         slots.append(Slot(clip, round(t, 3), duration))
         t = round(t + clip.planned_sec, 3)
     return tuple(slots)
+
+
+def tag_window(cut: Cut, length: float) -> tuple[float, float]:
+    """When the name tag shows, in seconds into the cut, kept inside the cut and at least 1 s
+    long (`check` reports times that had to be moved)."""
+    at = max(0.0, min(cut.tag_at or 0.0, length - 1))
+    until = length if cut.tag_until is None else min(cut.tag_until, length)
+    return at, max(until, at + 1)
+
+
+def dissolve_overlaps(film: Film) -> tuple[dict[str, float], dict[str, float]]:
+    """For each dissolve: the next cut's first clip starts half the dissolve early, fading in,
+    and the last cut's last clip plays on for the other half underneath it.
+    Returns (seconds early, by clip id), (seconds longer, by clip id)."""
+    fade_in: dict[str, float] = {}
+    hold_on: dict[str, float] = {}
+    for before, cut in zip(film.cuts, film.cuts[1:], strict=False):
+        tr = cut.transition
+        if tr is None or tr.kind is not TransitionKind.DISSOLVE or not (before.clips and cut.clips):
+            continue
+        fade_in[cut.clips[0].id] = tr.sec / 2
+        hold_on[before.clips[-1].id] = tr.sec / 2
+    return fade_in, hold_on

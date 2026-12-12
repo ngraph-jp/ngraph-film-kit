@@ -153,13 +153,25 @@ def _diff(old: Film, new: Film) -> ReimportReport:
         text_changed=tuple(
             c.id
             for c in shared_cuts
-            if (c.on_screen_text, c.name_tag, c.figure, c.group, c.transition)
+            if (
+                c.on_screen_text,
+                c.name_tag,
+                c.figure,
+                c.group,
+                c.transition,
+                c.tag_at,
+                c.tag_until,
+                c.text_style,
+            )
             != (
                 old_cuts[c.id].on_screen_text,
                 old_cuts[c.id].name_tag,
                 old_cuts[c.id].figure,
                 old_cuts[c.id].group,
                 old_cuts[c.id].transition,
+                old_cuts[c.id].tag_at,
+                old_cuts[c.id].tag_until,
+                old_cuts[c.id].text_style,
             )
         ),
     )
@@ -179,7 +191,32 @@ def _cut(raw: Mapping[str, Any]) -> Cut:
         source=raw.get("source", ""),
         clips=tuple(_clip(k) for k in raw["clips"]),
         transition=_transition(raw.get("transition"), raw["id"]),
+        tag_at=_opt_sec(raw.get("tag_at")),
+        tag_until=_tag_until(raw),
+        text_style=_text_style(raw.get("text_style", ""), raw["id"]),
     )
+
+
+TEXT_STYLES = ("", "heading", "message")
+
+
+def _opt_sec(value: Any) -> float | None:
+    return None if value is None else round(float(value), 1)
+
+
+def _tag_until(raw: Mapping[str, Any]) -> float | None:
+    until = _opt_sec(raw.get("tag_until"))
+    if until is not None and until <= (_opt_sec(raw.get("tag_at")) or 0.0):
+        raise StoryboardError(f"cut {raw['id']}: tag_until must come after tag_at")
+    return until
+
+
+def _text_style(value: str, cut_id: str) -> str:
+    if value not in TEXT_STYLES:
+        raise StoryboardError(
+            f'cut {cut_id}: text_style is "heading", "message" or left out, not {value!r}'
+        )
+    return value
 
 
 def _clip(raw: Mapping[str, Any]) -> Clip:

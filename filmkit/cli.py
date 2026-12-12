@@ -12,8 +12,19 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from filmkit import cli_changes, cli_facts, cli_finish
+from filmkit import facts as fact_table
 from filmkit.animatic import NotClearedForFinal, build_animatic
-from filmkit.checks import check_figure_media, check_film
+from filmkit.checks import Issue, Rule, check_figure_media, check_film
+from filmkit.cli_tools import (
+    beats_measure,
+    beats_snap,
+    contact_sheet_cmd,
+    lookalike,
+    map_dive,
+    map_relief,
+    verify_render,
+)
 from filmkit.clips import (
     NoKeyframe,
     VideoGen,
@@ -25,11 +36,13 @@ from filmkit.clips import (
     set_shown,
     set_take_start,
 )
-from filmkit.costs import read_ledger, total_usd
+from filmkit.costs import read_ledger, total_usd, tts_cost
 from filmkit.figures import built_figures, figure_path
 from filmkit.footage import attach_footage, credits, footage_clips, footage_path
+from filmkit.gsi_map import map_credits
 from filmkit.import_storyboard import ReimportReport, import_storyboard, merge_reimport
 from filmkit.keyframes import ImageGen, NoStyle, estimate_keyframes, make_keyframes, select_clips
+from filmkit.lookalike import SAME_PICTURE
 from filmkit.model import (
     AiClip,
     ClipId,
@@ -44,7 +57,14 @@ from filmkit.model import (
     TakeUse,
 )
 from filmkit.music import cue_length
-from filmkit.narration import NoVoiceChosen, Speech, narrate, sample_voices
+from filmkit.narration import (
+    NoVoiceChosen,
+    Speech,
+    narrate,
+    narration_cost,
+    sample_voices,
+    spoken_text,
+)
 from filmkit.project_files import hyperframes_files, write_missing
 from filmkit.review_kit import FILE_NAMES, review_kit_files
 from filmkit.status import next_step
@@ -73,6 +93,13 @@ SETTABLE: dict[str, Callable[[str], Any]] = {
     "review_labels": parse_switch,
     "clip_marks": parse_switch,
     "references_dir": str,
+    "tag_plate": parse_switch,
+    "budget_usd": cli_facts.parse_budget,
+    "credit_lines": lambda v: tuple(s.strip() for s in v.split("|") if s.strip()),
+    "credits_sec": float,
+    "finish_brightness": float,
+    "finish_contrast": float,
+    "finish_saturation": float,
 }
 
 
@@ -179,7 +206,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ch = sub.add_parser("choose", help="mark which take of a clip the film uses")
     ch.add_argument("clip")
     ch.add_argument("take", help="e.g. take-002")
-    ch.add_argument("--start", type=float, help="imported takes: where in the file to start (s)")
+    ch.add_argument("--start", type=float, help="where in the take's file to start (s)")
     ch.add_argument("--rate", type=float, help="imported takes: playback speed (0.5: half speed)")
     tk = sub.add_parser("take", help="add a video made elsewhere as a take")
     tsub = tk.add_subparsers(dest="take_command", required=True)
@@ -227,6 +254,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     madd.add_argument("--fade-out", type=float, default=3.0, help="seconds")
     msub.add_parser("list", help="show the music cues")
     msub.add_parser("clear", help="remove all music cues")
+    cli_finish.add_parsers(sub)
     ftg = sub.add_parser("footage", help="attach licensed real footage to 【実写】 clips")
     fsub = ftg.add_subparsers(dest="footage_command", required=True)
     fset = fsub.add_parser("set", help="copy a licensed photo or video into the film folder")
@@ -243,6 +271,39 @@ def main(argv: Sequence[str] | None = None) -> int:
     sbp.add_argument("--lang", choices=sorted(PAGE_NAMES), default="en")
     rk = sub.add_parser("review-kit", help="write the director's guide and change list")
     rk.add_argument("--lang", choices=sorted(FILE_NAMES), default="en")
+    sub.add_parser("beats", help="measure the first music track's beats, bars and rises")
+    sn = sub.add_parser("snap", help="move cut and clip changes onto the music's beat")
+    sn.add_argument("--keep", nargs="*", default=[], help="cut ids that keep their timing")
+    sn.add_argument("--apply", action="store_true", help="write the new lengths")
+    lk = sub.add_parser(
+        "lookalike", help="find the same picture used twice, and key frames that copy a reference"
+    )
+    lk.add_argument("--limit", type=float, default=SAME_PICTURE)
+    vr = sub.add_parser("verify-render", help="check a rendered video has every frame and sound")
+    vr.add_argument("video", type=Path)
+    vr.add_argument("--lead-in", type=float, default=0.0, help="seconds of black added in front")
+    cli_changes.add_parser(sub)
+    cli_facts.add_parsers(sub)
+    tgrade = tsub.add_parser("grade", help="soften the chosen take so it sits with filmed footage")
+    tgrade.add_argument("clip")
+    cs = sub.add_parser("contact-sheet", help="a rendered video as pages of labelled stills")
+    cs.add_argument("video", type=Path)
+    cs.add_argument("--every", type=float, default=2.5, help="seconds between stills")
+    mp = sub.add_parser("map", help="map materials from GSI (Japan) tiles, with their credit")
+    msub2 = mp.add_subparsers(dest="map_command", required=True)
+    mr = msub2.add_parser("relief", help="shaded relief and height map of an area")
+    mr.add_argument("name", help="folder under maps/")
+    mr.add_argument("--box", required=True, help="west,south,east,north in degrees")
+    mr.add_argument(
+        "--zoom", type=int, default=10, help="tile zoom (8: all Japan, 10: a prefecture)"
+    )
+    mr.add_argument("--exaggeration", type=float, default=0.02)
+    md = msub2.add_parser("dive", help="a video falling from above Japan down to one point")
+    md.add_argument("name", help="folder under maps/")
+    md.add_argument("--at", required=True, help="lon,lat of the point")
+    md.add_argument("--sec", type=float, default=6.0)
+    md.add_argument("--from-zoom", type=float, default=7.5)
+    md.add_argument("--to-zoom", type=float, default=16.2)
     args = parser.parse_args(argv)
 
     workspace: Path = args.workspace
@@ -281,9 +342,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "choose":
         return _choose(workspace, args.clip, args.take, args.start, args.rate)
     if args.command == "take":
+        if args.take_command == "grade":
+            return cli_facts.run_grade(workspace, args.clip)
         return _take_add(workspace, args)
+    if args.command == "fact":
+        return cli_facts.run_fact(workspace, args)
+    if args.command == "tags":
+        return cli_facts.run_tags(workspace)
     if args.command == "shown":
         return _shown(workspace, args.as_, args.clips)
+    if args.command == "fit-music":
+        return cli_finish.fit_music(workspace, args.end, args.apply, _import)
+    if args.command == "music-tail":
+        return cli_finish.music_tail(workspace, args.cue, args.sec)
+    if args.command == "figure-new":
+        return cli_finish.figure_new(workspace, args.clip, args.kind)
+    if args.command == "handoff":
+        return cli_finish.write_handoff(workspace, args.out, args.render)
     if args.command == "music":
         if args.music_command == "add":
             return _music_add(workspace, args)
@@ -300,6 +375,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _animatic(workspace, final=args.final)
     if args.command == "voices":
         return _voices(args.model)
+    if args.command == "beats":
+        return beats_measure(workspace)
+    if args.command == "snap":
+        return beats_snap(workspace, args.keep, args.apply, _import)
+    if args.command == "lookalike":
+        film = load_film(workspace)
+        return lookalike(workspace, film and _refs_root(workspace, film), args.limit)
+    if args.command == "verify-render":
+        return verify_render(workspace, args.video, args.lead_in)
+    if args.command == "change":
+        return cli_changes.run(workspace, args)
+    if args.command == "contact-sheet":
+        return contact_sheet_cmd(workspace, args.video, args.every)
+    if args.command == "map":
+        if args.map_command == "relief":
+            return map_relief(workspace, args.name, args.box, args.zoom, args.exaggeration)
+        return map_dive(workspace, args.name, args.at, args.sec, args.from_zoom, args.to_zoom)
     return 2
 
 
@@ -325,7 +417,8 @@ def _import(workspace: Path, source: Path | None) -> int:
         source = workspace / old.storyboard_source
     new = import_storyboard(json.loads(source.read_text("utf-8")))
     new = dataclasses.replace(
-        new, storyboard_source=os.path.relpath(source.resolve(), workspace.resolve())
+        new,
+        storyboard_source=Path(os.path.relpath(source.resolve(), workspace.resolve())).as_posix(),
     )
     if old is None:
         film = new
@@ -364,6 +457,9 @@ def _status(workspace: Path) -> int:
     else:
         print(f"Film: {film.title} — {len(film.cuts)} cuts, {len(film.ai_clips())} AI clips")
     print(f"Next step: {next_step(film).value}")
+    changes = cli_changes.status_line(workspace)
+    if changes:
+        print(changes)
     return 0
 
 
@@ -372,9 +468,20 @@ def _check(workspace: Path) -> int:
     if film is None:
         print(f"No {FILM_FILE} in {workspace}.")
         return 1
-    issues = check_film(film) + check_figure_media(film, _figure_html(workspace))
+    figure_html = _figure_html(workspace)
+    issues = check_film(film) + check_figure_media(film, figure_html)
+    for clip_id, html in sorted(figure_html.items()):
+        left = fact_table.placeholders(html)
+        if left:
+            issues.append(
+                Issue(clip_id, Rule.FIGURE_PLACEHOLDER, f"template words left: {', '.join(left)}")
+            )
     for issue in issues:
         print(f"  {issue.subject}  {issue.rule.value}: {issue.message}")
+    unsourced = fact_table.unsourced(film, fact_table.load(workspace), figure_html)
+    for cut_id, num, text in unsourced:
+        print(f"  {cut_id}  number_without_source: {num} in {text!r} (add it with `fact add`)")
+    issues = [*issues, *unsourced]
     print(f"check NG {len(issues)}")
     return 1 if issues else 0
 
@@ -386,7 +493,12 @@ def _animatic(workspace: Path, final: bool) -> int:
         return 1
     write_missing(workspace, hyperframes_files(film.title))
     try:
-        html = build_animatic(film, draft=not final, figures=built_figures(workspace))
+        html = build_animatic(
+            film,
+            draft=not final,
+            figures=built_figures(workspace),
+            credits=_licensed(workspace, film),
+        )
     except NotClearedForFinal as e:
         print(f"Not built: {e}.")
         return 1
@@ -443,6 +555,16 @@ def _narrate(workspace: Path, samples: list[str] | None, text: str | None = None
     if not film.settings.narrated:
         print("This film has no narration (music and on-screen text only).")
         print("To voice it, run: filmkit set narrated on")
+        return 1
+    voice = film.settings.voice
+    if samples:
+        lines = len(text or "") or max(
+            (len(spoken_text(c.narration)) for c in film.cuts), default=0
+        )
+        usd = sum(tts_cost(v, lines) for v in samples)
+    else:
+        usd = narration_cost(film) if voice else 0.0
+    if usd and cli_facts.over_budget(workspace, film, usd):
         return 1
     speech = speech_engine()
     if samples:
@@ -551,6 +673,8 @@ def _keyframe(
     print(f"{count} key frames, about ${usd:.2f}: {' '.join(chosen)}")
     if estimate or not chosen:
         return 0
+    if cli_facts.over_budget(workspace, film, usd):
+        return 1
     try:
         film, failed = make_keyframes(
             workspace,
@@ -568,7 +692,10 @@ def _keyframe(
         print(f"  failed {clip_id}: {error}")
     print(f"Made {count - len(failed)} of {count}.")
     (workspace / "index.html").write_text(
-        build_animatic(film, draft=True, figures=built_figures(workspace)), "utf-8"
+        build_animatic(
+            film, draft=True, figures=built_figures(workspace), credits=_licensed(workspace, film)
+        ),
+        "utf-8",
     )
     print("Rebuilt the animatic (index.html).")
     _cost(workspace)
@@ -609,6 +736,8 @@ def _clip(
     print(f"{count} clips, {seconds} s at {resolution}, about ${usd:.2f}: {' '.join(chosen)}")
     if estimate or not chosen:
         return 0
+    if cli_facts.over_budget(workspace, film, usd):
+        return 1
     try:
         film, failed = make_clips(
             workspace,
@@ -719,9 +848,17 @@ def _take_add(workspace: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def _licensed(workspace: Path, film: Film) -> tuple[str, ...]:
+    """Credit lines the footage and map licences ask for."""
+    return credits(film) + map_credits(workspace)
+
+
 def _rebuild_animatic(workspace: Path, film: Film) -> None:
     (workspace / "index.html").write_text(
-        build_animatic(film, draft=True, figures=built_figures(workspace)), "utf-8"
+        build_animatic(
+            film, draft=True, figures=built_figures(workspace), credits=_licensed(workspace, film)
+        ),
+        "utf-8",
     )
     print("Rebuilt the animatic (index.html).")
 
@@ -825,7 +962,7 @@ def _footage_list(workspace: Path) -> int:
             print(f"  {k.id}  waiting  {k.visual_ja}")
         else:
             print(f"  {k.id}  {k.footage.path}  {k.footage.licence}  {k.footage.source_url}")
-    lines = credits(film)
+    lines = credits(film) + map_credits(workspace)
     if lines:
         print("Credits:")
         for line in lines:
