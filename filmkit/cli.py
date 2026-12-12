@@ -417,7 +417,8 @@ def _import(workspace: Path, source: Path | None) -> int:
         source = workspace / old.storyboard_source
     new = import_storyboard(json.loads(source.read_text("utf-8")))
     new = dataclasses.replace(
-        new, storyboard_source=os.path.relpath(source.resolve(), workspace.resolve())
+        new,
+        storyboard_source=Path(os.path.relpath(source.resolve(), workspace.resolve())).as_posix(),
     )
     if old is None:
         film = new
